@@ -9,7 +9,7 @@ import sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
-from ai_shala.llm_client import get_llm_client, MODELS
+from ai_shala.llm_client import get_llm_client, MODELS, LLMUnavailable
 
 
 def run_tax_agent(state: dict) -> dict:
@@ -90,7 +90,9 @@ def run_tax_agent(state: dict) -> dict:
 
     # ── LLM generates natural language explanation ──
     llm = get_llm_client()
-    explanation_result = llm.chat(
+    ai_error = None
+    try:
+      explanation_result = llm.chat(
         messages=[
             {
                 "role": "system",
@@ -111,7 +113,11 @@ Write 3-4 sentences explaining the recommendation. Be specific with numbers."""
         model=MODELS["PRIMARY"],
         max_tokens=300,
         temperature=0.3,
-    )
+      )
+    except LLMUnavailable as e:
+        # Numbers above are deterministic; only the written explanation needs the model
+        explanation_result = {"text": None, "model_used": None}
+        ai_error = str(e)
 
     return {
         "regime_recommendation": recommended,
@@ -123,6 +129,7 @@ Write 3-4 sentences explaining the recommendation. Be specific with numbers."""
         "tax_moves": tax_moves,
         "effective_rate": round((min(old_tax, new_tax) / income) * 100, 1) if income > 0 else 0,
         "llm_model": explanation_result["model_used"],
+        "ai_error": ai_error,
     }
 
 

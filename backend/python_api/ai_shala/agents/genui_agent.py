@@ -31,7 +31,6 @@ def run_genui_agent(state: dict) -> dict:
             "label": health_data.get("health_label", ""),
             "color": health_data.get("health_color", "yellow"),
             "narrative": health_data.get("narrative", ""),
-            "peer_comparison": health_data.get("peer_comparison", {}),
         }
     })
 
@@ -42,7 +41,7 @@ def run_genui_agent(state: dict) -> dict:
             "type": "ShapWaterfall",
             "priority": "high",
             "props": {
-                "baseValue": health_data.get("base_value", 480),
+                "baseValue": health_data.get("base_value", 450),
                 "finalScore": health_score,
                 "features": shap_features,
                 "narrative": health_data.get("narrative", ""),
@@ -61,6 +60,7 @@ def run_genui_agent(state: dict) -> dict:
                 "resilience_label": stress_data.get("resilience_label", ""),
                 "portfolio_tested": stress_data.get("portfolio_tested", {}),
                 "simulations_per_scenario": stress_data.get("simulations_per_scenario", 5000),
+                "scenario_source": stress_data.get("scenario_source", "standard"),
             }
         })
 

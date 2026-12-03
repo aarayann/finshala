@@ -26,16 +26,16 @@ interface Props {
 const ShapWaterfall = ({ baseValue, finalScore, features, narrative }: Props) => {
   // Build waterfall chart data
   const chartData = [
-    { name: "Base (Avg)", value: baseValue, fill: "#10b981", type: "base" },
+    { name: "Baseline", value: baseValue, fill: "var(--c-neutral)", type: "base" },
     ...features.map((f) => ({
       name: f.emoji ? `${f.emoji} ${f.name}` : f.name,
       value: f.impact,
-      fill: f.direction === "positive" ? "#10b981" : "#ef4444",
+      fill: f.direction === "positive" ? "var(--c-sage)" : "var(--c-critical)",
       type: "feature",
       grade: f.grade,
       description: f.description,
     })),
-    { name: "Your Score", value: finalScore, fill: "#3b82f6", type: "final" },
+    { name: "Your Score", value: finalScore, fill: "var(--c-accent)", type: "final" },
   ];
 
   return (
@@ -46,12 +46,12 @@ const ShapWaterfall = ({ baseValue, finalScore, features, narrative }: Props) =>
           <span className="text-xs font-body tracking-[0.2em] uppercase text-muted-foreground">
             Explainable AI — Score Decomposition
           </span>
-          <span className="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 font-body">SHAP-Style</span>
+          <span className="text-xs px-2 py-0.5 rounded bg-success/10 text-success font-body">SHAP-Style</span>
         </div>
       </div>
       <h3 className="font-display text-lg mb-1">How Your Score Was Calculated</h3>
       <p className="text-xs font-body text-muted-foreground mb-6">
-        Each bar shows how a financial dimension pushes your score above or below the population average ({baseValue}).
+        Each bar shows how a financial dimension pushes your score above or below the neutral midpoint of the scale ({baseValue}).
       </p>
 
       {/* Waterfall Chart */}
@@ -72,7 +72,7 @@ const ShapWaterfall = ({ baseValue, finalScore, features, narrative }: Props) =>
                     <p className="font-medium mb-1">{d.name}</p>
                     {d.type === "feature" ? (
                       <>
-                        <p className={val >= 0 ? "text-emerald-600" : "text-red-500"}>
+                        <p className={val >= 0 ? "text-success" : "text-destructive"}>
                           {val >= 0 ? "+" : ""}{val} points
                         </p>
                         {d.grade && <p className="text-muted-foreground mt-1">Grade: {d.grade}</p>}
@@ -98,28 +98,28 @@ const ShapWaterfall = ({ baseValue, finalScore, features, narrative }: Props) =>
       {/* Legend */}
       <div className="flex items-center gap-6 mb-6">
         <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded-sm bg-emerald-500" />
+          <div className="w-3 h-3 rounded-sm bg-success" />
           <span className="text-xs font-body text-muted-foreground">Positive Impact</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded-sm bg-red-500" />
+          <div className="w-3 h-3 rounded-sm bg-destructive" />
           <span className="text-xs font-body text-muted-foreground">Negative Impact</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded-sm bg-emerald-500" />
-          <span className="text-xs font-body text-muted-foreground">Base Value</span>
+          <div className="w-3 h-3 rounded-sm bg-muted-foreground" />
+          <span className="text-xs font-body text-muted-foreground">Baseline (450)</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-3 h-3 rounded-sm bg-blue-500" />
+          <div className="w-3 h-3 rounded-sm bg-primary" />
           <span className="text-xs font-body text-muted-foreground">Final Score</span>
         </div>
       </div>
 
       {/* AI Narrative */}
       {narrative && (
-        <div className="p-4 rounded-lg border border-emerald-500/20 bg-emerald-500/5">
+        <div className="p-4 rounded-lg border border-success/20 bg-success/5">
           <div className="flex items-center gap-1.5 mb-2">
-            <span className="text-xs font-body tracking-widest uppercase text-emerald-600">XAI Narrative</span>
+            <span className="text-xs font-body tracking-widest uppercase text-success">XAI Narrative</span>
           </div>
           <p className="text-sm font-body text-foreground/80 leading-relaxed">{narrative}</p>
         </div>
@@ -129,13 +129,13 @@ const ShapWaterfall = ({ baseValue, finalScore, features, narrative }: Props) =>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-6">
         {features.map((f) => (
           <div key={f.name} className={`p-3 rounded-lg border ${
-            f.direction === "positive" ? "border-emerald-200 bg-emerald-50/30" : "border-red-200 bg-red-50/30"
+            f.direction === "positive" ? "border-success/40 bg-success/10" : "border-destructive/40 bg-destructive/10"
           }`}>
             <div className="flex items-center gap-1 mb-1">
               <span className="text-sm">{f.emoji}</span>
               <span className="text-xs font-body font-medium truncate">{f.name}</span>
             </div>
-            <span className={`text-lg font-display ${f.direction === "positive" ? "text-emerald-600" : "text-red-500"}`}>
+            <span className={`text-lg font-display ${f.direction === "positive" ? "text-success" : "text-destructive"}`}>
               {f.impact >= 0 ? "+" : ""}{f.impact}
             </span>
             <p className="text-[10px] font-body text-muted-foreground mt-1 truncate">{f.description}</p>

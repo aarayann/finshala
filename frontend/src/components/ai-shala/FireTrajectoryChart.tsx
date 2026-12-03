@@ -25,9 +25,9 @@ const formatINR = (n: number) => {
 };
 
 const VARIANT_COLORS = {
-  lean: { stroke: "#10b981", fill: "#10b98130", label: "Lean FIRE", emoji: "🌿" },
-  regular: { stroke: "#f97316", fill: "#f9731630", label: "Regular FIRE", emoji: "🔥" },
-  fat: { stroke: "#eab308", fill: "#eab30830", label: "Fat FIRE", emoji: "👑" },
+  lean: { stroke: "var(--c-sage)", fill: "#10b98130", label: "Lean FIRE", emoji: "🌿" },
+  regular: { stroke: "var(--c-accent)", fill: "#f9731630", label: "Regular FIRE", emoji: "🔥" },
+  fat: { stroke: "var(--c-accent)", fill: "#eab30830", label: "Fat FIRE", emoji: "👑" },
 };
 
 const FireTrajectoryChart = (props: Props) => {
@@ -48,7 +48,7 @@ const FireTrajectoryChart = (props: Props) => {
         <span className="text-xs font-body tracking-[0.2em] uppercase text-muted-foreground">
           FIRE Trajectory Projection
         </span>
-        <span className="text-xs px-2 py-0.5 rounded bg-orange-100 text-orange-700 font-body">
+        <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-accent-text font-body">
           {preferred_variant.toUpperCase()}
         </span>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 import { ChevronDown, Info, IndianRupee } from 'lucide-react';
 
 // ═══════════════════════════════════════════════
@@ -62,6 +62,7 @@ export function CurrencyInput({
   const [focused, setFocused] = useState(false);
   const [displayVal, setDisplayVal] = useState(value ? formatINR(value) : '');
   const [showTooltip, setShowTooltip] = useState(false);
+  const id = useId();
 
   const handleFocus = () => { setFocused(true); setDisplayVal(value ? value.toString() : ''); };
   const handleBlur = () => {
@@ -77,7 +78,7 @@ export function CurrencyInput({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
-        <label className="text-sm font-body font-medium text-foreground">{label}</label>
+        <label htmlFor={id} className="text-sm font-body font-medium text-foreground">{label}</label>
         {tooltip && (
           <div className="relative">
             <Info className="w-3.5 h-3.5 text-muted-foreground cursor-help"
@@ -91,13 +92,13 @@ export function CurrencyInput({
         )}
       </div>
       <div className={`flex items-center bg-background rounded-lg border transition-all ${focused ? 'border-[hsl(var(--accent))] ring-1 ring-[hsl(var(--accent))]/20' : 'border-border/60 hover:border-border'}`}>
-        <div className="pl-3.5 pr-1 text-muted-foreground"><IndianRupee className="w-4 h-4" /></div>
-        <input type="text" inputMode="numeric" value={displayVal} onChange={handleChange}
+        <div className="pl-3.5 pr-1 text-muted-foreground"><IndianRupee className="w-4 h-4" aria-hidden="true" /></div>
+        <input id={id} type="text" inputMode="numeric" value={displayVal} aria-describedby={hint ? `${id}-hint` : undefined} onChange={handleChange}
           onFocus={handleFocus} onBlur={handleBlur} placeholder={placeholder}
           className="flex-1 bg-transparent py-3 px-2 text-foreground text-sm font-body outline-none placeholder:text-muted-foreground/50" />
         {suffix && <span className="pr-3.5 text-xs text-muted-foreground font-body">{suffix}</span>}
       </div>
-      {hint && <p className="text-[11px] text-muted-foreground font-body">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="text-xs text-muted-foreground font-body">{hint}</p>}
       {value > 0 && !focused && <p className="text-[11px] font-body" style={{ color: 'hsl(var(--accent))' }}>{formatCompact(value)}</p>}
     </div>
   );
@@ -113,10 +114,11 @@ interface TextInputProps {
 }
 
 export function TextInput({ label, value, onChange, placeholder, type = 'text', disabled = false }: TextInputProps) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <label className="text-sm font-body font-medium text-foreground">{label}</label>
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)}
+      <label htmlFor={id} className="text-sm font-body font-medium text-foreground">{label}</label>
+      <input id={id} type={type} value={value} onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder} disabled={disabled}
         className={`${inputBase} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`} />
     </div>
@@ -130,10 +132,11 @@ export function TextInput({ label, value, onChange, placeholder, type = 'text', 
 interface DateInputProps { label: string; value: string; onChange: (val: string) => void; disabled?: boolean; }
 
 export function DateInput({ label, value, onChange, disabled = false }: DateInputProps) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <label className="text-sm font-body font-medium text-foreground">{label}</label>
-      <input type="date" value={value} onChange={(e) => onChange(e.target.value)}
+      <label htmlFor={id} className="text-sm font-body font-medium text-foreground">{label}</label>
+      <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)}
         max={new Date().toISOString().split('T')[0]} disabled={disabled}
         className={`${inputBase} ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`} />
     </div>
@@ -152,10 +155,11 @@ interface SelectInputProps {
 
 export function SelectInput({ label, value, onChange, options, tooltip, disabled = false }: SelectInputProps) {
   const [showTooltip, setShowTooltip] = useState(false);
+  const id = useId();
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
-        <label className="text-sm font-body font-medium text-foreground">{label}</label>
+        <label htmlFor={id} className="text-sm font-body font-medium text-foreground">{label}</label>
         {tooltip && (
           <div className="relative">
             <Info className="w-3.5 h-3.5 text-muted-foreground cursor-help"
@@ -167,7 +171,7 @@ export function SelectInput({ label, value, onChange, options, tooltip, disabled
         )}
       </div>
       <div className="relative">
-        <select value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled}
           className={`${inputBase} appearance-none cursor-pointer ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}>
           <option value="">Select...</option>
           {options.map((opt) => (
@@ -190,14 +194,15 @@ interface NumberInputProps {
 }
 
 export function NumberInput({ label, value, onChange, min = 0, max = 99 }: NumberInputProps) {
+  const id = useId();
   return (
     <div className="space-y-1.5">
-      <label className="text-sm font-body font-medium text-foreground">{label}</label>
-      <div className="flex items-center gap-2">
-        <button onClick={() => onChange(Math.max(min, value - 1))} type="button"
+      <span id={id} className="block text-sm font-body font-medium text-foreground">{label}</span>
+      <div className="flex items-center gap-2" role="group" aria-labelledby={id}>
+        <button onClick={() => onChange(Math.max(min, value - 1))} type="button" aria-label={`Decrease ${label}`}
           className="w-10 h-10 bg-muted/50 border border-border/50 rounded-lg flex items-center justify-center text-lg text-foreground hover:bg-muted transition-colors">−</button>
-        <div className="flex-1 bg-background border border-border/60 rounded-lg py-2.5 px-4 text-center text-foreground text-sm font-body font-semibold">{value}</div>
-        <button onClick={() => onChange(Math.min(max, value + 1))} type="button"
+        <div className="flex-1 bg-background border border-border/60 rounded-lg py-2.5 px-4 text-center text-foreground text-sm font-body font-semibold" aria-live="polite">{value}</div>
+        <button onClick={() => onChange(Math.min(max, value + 1))} type="button" aria-label={`Increase ${label}`}
           className="w-10 h-10 bg-muted/50 border border-border/50 rounded-lg flex items-center justify-center text-lg text-foreground hover:bg-muted transition-colors">+</button>
       </div>
     </div>
@@ -219,7 +224,7 @@ export function Toggle({ label, value, onChange, description }: ToggleProps) {
         {description && <p className="text-[11px] text-muted-foreground font-body mt-0.5">{description}</p>}
       </div>
       <div className={`w-12 h-7 rounded-full transition-colors duration-300 p-0.5 ${value ? 'bg-[hsl(var(--accent))]' : 'bg-border'}`}>
-        <div className={`w-6 h-6 bg-white rounded-full shadow-md transition-transform duration-300 ${value ? 'translate-x-5' : 'translate-x-0'}`} />
+        <div className={`w-6 h-6 bg-card rounded-full shadow-md transition-transform duration-300 ${value ? 'translate-x-5' : 'translate-x-0'}`} />
       </div>
     </div>
   );
@@ -249,7 +254,7 @@ export function RadioCards({ label, value, onChange, options }: RadioCardsProps)
               <p className="text-[10px] text-muted-foreground font-body mt-0.5">{opt.description}</p>
               {isActive && (
                 <div className="absolute top-2 right-2 w-5 h-5 rounded-full flex items-center justify-center" style={{ background: 'hsl(var(--accent))' }}>
-                  <div className="w-3 h-3 bg-white rounded-full" />
+                  <div className="w-3 h-3 bg-card rounded-full" />
                 </div>
               )}
             </button>

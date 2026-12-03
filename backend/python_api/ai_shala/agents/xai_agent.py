@@ -9,7 +9,7 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
 
 from health_score_engine import HealthScoreEngine
-from ai_shala.llm_client import get_llm_client, MODELS
+from ai_shala.llm_client import get_llm_client, MODELS, LLMUnavailable
 
 
 def run_xai_agent(state: dict) -> dict:
@@ -42,8 +42,8 @@ def run_xai_agent(state: dict) -> dict:
     dimensions = health_result["dimensions"]
 
     # ── Build pseudo-SHAP waterfall ──
-    # Base value = average expected score (population average)
-    base_value = 480  # Average score across Indian users
+    # Baseline = the neutral midpoint of the 0-900 scale; each factor pushes the score up or down from it
+    base_value = 450
 
     # Weight each dimension's contribution
     weights = {
@@ -90,7 +90,9 @@ def run_xai_agent(state: dict) -> dict:
     ])
 
     llm = get_llm_client()
-    narrative_result = llm.chat(
+    ai_error = None
+    try:
+      narrative_result = llm.chat(
         messages=[
             {
                 "role": "system",
@@ -101,7 +103,7 @@ def run_xai_agent(state: dict) -> dict:
                 "content": f"""Explain this financial health score breakdown to the user:
 
 Overall Score: {overall_score}/900 ({health_result['overall_label']})
-Base Expected Score: {base_value} (population average)
+Neutral baseline: {base_value} (midpoint of the 0-900 scale)
 
 Feature Attributions (what pushes your score up/down):
 {feature_summary}
@@ -112,7 +114,10 @@ Write 4-5 sentences. Start with the score, highlight the strongest positive fact
         model=MODELS["PRIMARY"],
         max_tokens=250,
         temperature=0.5,
-    )
+      )
+    except LLMUnavailable as e:
+        narrative_result = {"text": None, "model_used": None}
+        ai_error = str(e)
 
     return {
         "health_score": overall_score,
@@ -123,9 +128,10 @@ Write 4-5 sentences. Start with the score, highlight the strongest positive fact
         "shap_features": shap_features,
         "narrative": narrative_result["text"],
         "narrative_model": narrative_result["model_used"],
+        "ai_error": ai_error,
         "dimensions": health_result["dimension_list"],
         "top_actions": health_result["top_actions"],
-        "peer_comparison": health_result["peer_comparison"],
+        
         "meta": health_result["meta"],
         "health_result": health_result,
     }

@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#8B6F47"/>
-  <text x="16" y="23" font-family="'PP Editorial New', Georgia, sans-serif" font-size="20" font-weight="700" fill="white" text-anchor="middle">F</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#f96835"/><rect x="8" y="7" width="4.5" height="18" fill="#171914"/><rect x="12.5" y="7" width="12" height="4.5" fill="#171914"/><rect x="12.5" y="14.5" width="7.5" height="4.5" fill="#171914"/><rect x="20" y="3.5" width="4.5" height="3.5" fill="#171914"/></svg>

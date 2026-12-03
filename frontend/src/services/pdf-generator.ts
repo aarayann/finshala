@@ -1,3 +1,4 @@
+import { apiUrl, withAuth } from '@/lib/api';
 // ═══════════════════════════════════════════════
 // PDF REPORT GENERATOR — Finshala
 // Downloads comprehensive PDFs from Python backend
@@ -116,11 +117,11 @@ const fmt = (n: number) => n >= 10000000 ? `Rs ${(n/10000000).toFixed(2)}Cr` : n
 
 export async function generateFirePDF(plan: any, aiRoadmap?: string): Promise<void> {
   try {
-    const response = await fetch('http://localhost:5000/api/generate-report/fire', {
+    const response = await fetch(apiUrl('/api/generate-report/fire'), await withAuth({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(plan),
-    });
+    }));
     if (!response.ok) throw new Error('API failed');
     const blob = await response.blob();
     safeDownloadPDF(blob, 'Finshala_FIRE_Report.pdf');
@@ -204,11 +205,11 @@ export async function generateFirePDF(plan: any, aiRoadmap?: string): Promise<vo
 
 export async function generateTaxPDF(data: any, aiExplanation?: string): Promise<void> {
   try {
-    const response = await fetch('http://localhost:5000/api/generate-report/tax', {
+    const response = await fetch(apiUrl('/api/generate-report/tax'), await withAuth({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
-    });
+    }));
     if (!response.ok) throw new Error('API failed');
     const blob = await response.blob();
     safeDownloadPDF(blob, 'Finshala_Tax_Report.pdf');
@@ -279,11 +280,11 @@ export async function generateTaxPDF(data: any, aiExplanation?: string): Promise
 
 export async function generateHealthPDF(data: any, aiAdvice?: string): Promise<void> {
   try {
-    const response = await fetch('http://localhost:5000/api/generate-report/health', {
+    const response = await fetch(apiUrl('/api/generate-report/health'), await withAuth({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
-    });
+    }));
     if (!response.ok) throw new Error('API failed');
     const blob = await response.blob();
     safeDownloadPDF(blob, 'Finshala_Health_Score_Report.pdf');

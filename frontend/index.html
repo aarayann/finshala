@@ -1,21 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FINSHALA</title>
-    <meta name="description" content="Finshala - Financial Wellness Platform" />
+    <title>Finshala: AI financial planning for India</title>
+    <meta name="description" content="Plan early retirement, score your financial health and pick the right tax regime for FY 2025-26, all from one financial profile. Free and educational." />
+    <meta name="theme-color" content="#181b17" />
     <meta name="author" content="Finshala" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
-    <meta property="og:title" content="FINSHALA" />
-    <meta property="og:description" content="Finshala - Financial Wellness Platform" />
+    <meta property="og:title" content="Finshala: AI financial planning for India" />
+    <meta property="og:description" content="FIRE planning, a Money Health Score, an Old vs New tax regime check and an explainable AI analyst, from one financial profile." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/favicon.svg" />
 
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:card" content="summary" />
     <meta name="twitter:site" content="@Finshala" />
     <meta name="twitter:image" content="/favicon.svg" />
+    <script>
+      // Apply the saved theme before paint (no flash on refresh)
+      try { if (localStorage.getItem("finshala-theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
+    </script>
   </head>
 
   <body>

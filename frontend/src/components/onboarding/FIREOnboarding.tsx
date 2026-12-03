@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   User, Wallet, PiggyBank, CreditCard, Shield, Landmark,
   Target, Flame, ArrowRight, ArrowLeft, CheckCircle2,
@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { featureByPath, resolveNext } from '@/lib/features';
 import {
   CurrencyInput, TextInput, DateInput, SelectInput,
   NumberInput, Toggle, RadioCards, LoanRow,
@@ -119,14 +120,14 @@ interface StepConfig {
 }
 
 const STEPS: StepConfig[] = [
-  { title: 'About You', subtitle: 'Basic details to personalize your plan', icon: <User className="w-5 h-5" />, accentColor: '#8B6F47', estimate: '1 min' },
-  { title: 'Income & Expenses', subtitle: 'The foundation of every financial plan', icon: <Wallet className="w-5 h-5" />, accentColor: '#6B7F3A', estimate: '30 sec' },
-  { title: 'Savings & Investments', subtitle: "What you've already built", icon: <PiggyBank className="w-5 h-5" />, accentColor: '#B8860B', estimate: '1 min' },
-  { title: 'Loans & Liabilities', subtitle: "What's pulling you back", icon: <CreditCard className="w-5 h-5" />, accentColor: '#A0522D', estimate: '1 min' },
-  { title: 'Insurance Coverage', subtitle: 'Your safety net check', icon: <Shield className="w-5 h-5" />, accentColor: '#5F8575', estimate: '30 sec' },
-  { title: 'Tax Details', subtitle: 'Help us optimize your taxes', icon: <Landmark className="w-5 h-5" />, accentColor: '#CD853F', estimate: '1.5 min' },
-  { title: 'Goals & Risk Profile', subtitle: 'What are you building toward?', icon: <Target className="w-5 h-5" />, accentColor: '#996633', estimate: '1 min' },
-  { title: 'FIRE Preferences', subtitle: 'Choose your path to freedom', icon: <Flame className="w-5 h-5" />, accentColor: '#c2703e', estimate: '1 min' },
+  { title: 'About You', subtitle: 'Basic details to personalize your plan', icon: <User className="w-5 h-5" />, accentColor: 'var(--c-accent)', estimate: '1 min' },
+  { title: 'Income & Expenses', subtitle: 'The foundation of every financial plan', icon: <Wallet className="w-5 h-5" />, accentColor: 'var(--c-sage)', estimate: '30 sec' },
+  { title: 'Savings & Investments', subtitle: "What you've already built", icon: <PiggyBank className="w-5 h-5" />, accentColor: 'var(--c-accent)', estimate: '1 min' },
+  { title: 'Loans & Liabilities', subtitle: "What's pulling you back", icon: <CreditCard className="w-5 h-5" />, accentColor: 'var(--c-accent)', estimate: '1 min' },
+  { title: 'Insurance Coverage', subtitle: 'Your safety net check', icon: <Shield className="w-5 h-5" />, accentColor: 'var(--c-sage)', estimate: '30 sec' },
+  { title: 'Tax Details', subtitle: 'Help us optimize your taxes', icon: <Landmark className="w-5 h-5" />, accentColor: 'var(--c-accent)', estimate: '1.5 min' },
+  { title: 'Goals & Risk Profile', subtitle: 'What are you building toward?', icon: <Target className="w-5 h-5" />, accentColor: 'var(--c-accent)', estimate: '1 min' },
+  { title: 'FIRE Preferences', subtitle: 'Choose your path to freedom', icon: <Flame className="w-5 h-5" />, accentColor: 'var(--c-accent)', estimate: '1 min' },
 ];
 
 const slideVariants = {
@@ -140,68 +141,76 @@ const slideVariants = {
 // ═══════════════════════════════════════════════
 
 export default function FIREOnboarding() {
+  const { user } = useAuth();
+  const { saveProfile: saveToStorage, hasProfile: isEditing, profile: savedProfile } = useUserProfile();
+  // Drafts are per account so two people on one device never see each other's answers
+  const DRAFT_KEY = `fire_onboarding_draft:${user?.id ?? 'anon'}`;
+  const STEP_KEY = `fire_onboarding_step:${user?.id ?? 'anon'}`;
+
   const [step, setStep] = useState(() => {
-    // Restore step if they refreshed
     try {
-      const savedStep = localStorage.getItem('fire_onboarding_step');
+      const savedStep = localStorage.getItem(STEP_KEY);
       return savedStep ? parseInt(savedStep, 10) : 0;
     } catch { return 0; }
   });
   const [direction, setDirection] = useState(1);
   const [data, setData] = useState<FormData>(() => {
     try {
-      // 1. Try to load partial draft first so they don't lose progress if they refresh
-      const draft = localStorage.getItem('fire_onboarding_draft');
+      // 1. An unfinished draft from this account
+      const draft = localStorage.getItem(DRAFT_KEY);
       if (draft) return JSON.parse(draft);
-
-      // 2. Try to load their completed profile if they are trying to edit existing data
-      const profile = localStorage.getItem('finshala_user_profile');
-      if (profile) {
-        const p = JSON.parse(profile);
-        return {
-          ...INITIAL_DATA,
-          ...p,
-          // ensure nested objects don't get lost
-          dependents: { ...INITIAL_DATA.dependents, ...(p.dependents || {}) },
-          loans: { ...INITIAL_DATA.loans, ...(p.loans || {}) },
-          life_goals: p.life_goals || INITIAL_DATA.life_goals,
-        };
-      }
     } catch { /* ignore parsing errors */ }
-    
-    // 3. Fallback to clean slate
+    // 2. The profile saved in the account (editing)
+    if (savedProfile) {
+      const p = savedProfile as unknown as Partial<FormData>;
+      return {
+        ...INITIAL_DATA,
+        ...p,
+        dependents: { ...INITIAL_DATA.dependents, ...(p.dependents || {}) },
+        loans: { ...INITIAL_DATA.loans, ...(p.loans || {}) },
+        life_goals: p.life_goals || INITIAL_DATA.life_goals,
+      } as FormData;
+    }
+    // 3. Clean slate
     return INITIAL_DATA;
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [complete, setComplete] = useState(false);
 
-  const { user } = useAuth();
-  const { saveProfile: saveToStorage } = useUserProfile();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Feature the user picked before being asked for their profile (whitelisted routes only)
+  const nextFeature = featureByPath(searchParams.get('next'));
+  const { path: nextPath, label: nextLabel } = resolveNext(searchParams.get('next'));
 
-  // Auto-save draft on every change
+  // Auto-save draft on every change (not once the profile has been saved)
   useEffect(() => {
-    localStorage.setItem('fire_onboarding_draft', JSON.stringify(data));
-  }, [data]);
+    if (complete) return;
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+  }, [data, complete, DRAFT_KEY]);
 
   // Keep track of current step so refresh puts them back where they were
   useEffect(() => {
-    localStorage.setItem('fire_onboarding_step', step.toString());
-  }, [step]);
+    localStorage.setItem(STEP_KEY, step.toString());
+  }, [step, STEP_KEY]);
 
   // Auto-fill from Supabase user_metadata (signup fields) ONLY if the fields are empty
   useEffect(() => {
     if (user?.user_metadata) {
       const meta = user.user_metadata;
-      setData((prev) => ({
-        ...prev,
-        full_name: prev.full_name || meta.full_name || '',
-        dob: prev.dob || meta.date_of_birth || '',
-        gender: prev.gender || meta.gender || '',
-        marital_status: prev.marital_status || meta.marital_status || '',
-        employment_type: prev.employment_type || meta.employment_type || '',
-      }));
+      setData((prev) => {
+        const next = {
+          full_name: prev.full_name || meta.full_name || '',
+          dob: prev.dob || meta.date_of_birth || '',
+          gender: prev.gender || meta.gender || '',
+          marital_status: prev.marital_status || meta.marital_status || '',
+          employment_type: prev.employment_type || meta.employment_type || '',
+        };
+        // Keep the same object when nothing changes, so the draft isn't rewritten after save
+        const changed = (Object.keys(next) as (keyof typeof next)[]).some((k) => next[k] !== prev[k]);
+        return changed ? { ...prev, ...next } : prev;
+      });
     }
   }, [user]);
 
@@ -227,8 +236,8 @@ export default function FIREOnboarding() {
     }, []
   );
 
-  const validate = (): string | null => {
-    switch (step) {
+  const validate = (forStep: number = step): string | null => {
+    switch (forStep) {
       case 0:
         if (!data.full_name.trim()) return 'Please enter your name';
         if (!data.dob) return 'Please enter your date of birth';
@@ -247,7 +256,7 @@ export default function FIREOnboarding() {
 
   const next = () => {
     const err = validate();
-    if (err) { setError(err); setTimeout(() => setError(''), 3000); return; }
+    if (err) { setError(err); return; }
     setError('');
     if (step < STEPS.length - 1) { setDirection(1); setStep((s) => s + 1); }
   };
@@ -257,6 +266,16 @@ export default function FIREOnboarding() {
   };
 
   const handleSaveProfile = async () => {
+    // Re-check every step before submitting (draft data may have been restored)
+    for (let i = 0; i < STEPS.length; i++) {
+      const err = validate(i);
+      if (err) {
+        setDirection(i < step ? -1 : 1);
+        setStep(i);
+        setError(err);
+        return;
+      }
+    }
     setSaving(true);
     setError('');
 
@@ -266,16 +285,14 @@ export default function FIREOnboarding() {
       if (!finalData.fat_monthly_expenses) finalData.fat_monthly_expenses = Math.round(data.monthly_expenses * 1.5);
 
       // Save via useUserProfile hook (used by all dashboards)
-      saveToStorage(finalData as any);
-      // Also keep legacy key for backward compat
-      localStorage.setItem('fire_onboarding_data', JSON.stringify(finalData));
+      await saveToStorage(finalData as any);
       
       // Clear drafts on success
-      localStorage.removeItem('fire_onboarding_draft');
-      localStorage.removeItem('fire_onboarding_step');
+      localStorage.removeItem(DRAFT_KEY);
+      localStorage.removeItem(STEP_KEY);
       
       setComplete(true);
-      setTimeout(() => navigate('/fire-dashboard'), 2500);
+      setTimeout(() => navigate(nextPath), 1500);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save. Please try again.');
     }
@@ -288,16 +305,16 @@ export default function FIREOnboarding() {
       <div className="min-h-screen bg-background flex items-center justify-center px-4">
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="text-center space-y-6">
           <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 0.3, type: 'spring', stiffness: 200 }}
-            className="w-24 h-24 rounded-full flex items-center justify-center mx-auto" style={{ background: 'rgba(16,185,129,0.12)' }}>
-            <CheckCircle2 className="w-12 h-12" style={{ color: '#10b981' }} />
+            className="w-24 h-24 rounded-full flex items-center justify-center mx-auto" style={{ background: 'rgba(159,191,127,0.12)' }}>
+            <CheckCircle2 className="w-12 h-12" style={{ color: 'hsl(var(--success))' }} />
           </motion.div>
-          <h2 className="font-display text-3xl text-foreground">You're All Set! 🎉</h2>
+          <h2 className="font-display text-3xl text-foreground">Profile saved</h2>
           <p className="text-muted-foreground font-body max-w-md mx-auto">
-            Your financial profile is saved. We're generating your personalized Lean, Regular & Fat FIRE roadmaps now...
+            Your financial profile is ready and is now used by every Finshala tool.
           </p>
-          <div className="flex items-center justify-center gap-2" style={{ color: '#c2703e' }}>
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span className="text-sm font-body">Redirecting to your dashboard...</span>
+          <div className="flex items-center justify-center gap-2 text-brand-strong" role="status" aria-live="polite">
+            <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+            <span className="text-sm font-body">Opening {nextLabel}…</span>
           </div>
         </motion.div>
       </div>
@@ -310,15 +327,25 @@ export default function FIREOnboarding() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* ═══ HEADER ═══ */}
-      <header className="border-b border-border/40 px-4 sm:px-6 py-4">
+      <header className="border-b border-border px-4 sm:px-6 pt-8 pb-4 bg-background">
         <div className="max-w-2xl mx-auto">
+          <div className="mb-4 rounded-xl border border-border bg-card px-4 py-3 text-sm flex items-start gap-3">
+            <Lock className="w-4 h-4 mt-0.5 shrink-0 text-brand-strong" aria-hidden="true" />
+            <p className="text-muted-foreground">
+              {nextFeature ? (
+                <><span className="font-semibold text-foreground">{isEditing ? 'Review your profile' : 'One quick step'} to open {nextFeature.name}.</span> Your answers are saved as you go and used by all four Finshala tools.</>
+              ) : (
+                <><span className="font-semibold text-foreground">{isEditing ? 'Edit your financial profile.' : 'Your financial profile.'}</span> Fill it in once and it's used by all four Finshala tools. Progress saves as you go.</>
+              )}
+            </p>
+          </div>
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl flex items-center justify-center" style={{ background: `${currentStep.accentColor}15` }}>
+              <div className="p-2 rounded-xl flex items-center justify-center" style={{ background: `color-mix(in srgb, ${currentStep.accentColor} 8%, transparent)` }}>
                 <span style={{ color: currentStep.accentColor }}>{currentStep.icon}</span>
               </div>
               <div>
-                <h1 className="font-display text-lg text-foreground">{currentStep.title}</h1>
+                <h1 className="font-display text-xl text-foreground">{currentStep.title}</h1>
                 <p className="text-xs font-body text-muted-foreground">{currentStep.subtitle}</p>
               </div>
             </div>
@@ -326,33 +353,38 @@ export default function FIREOnboarding() {
               <p className="text-sm font-body text-foreground font-medium">
                 {step + 1}<span className="text-muted-foreground"> / {STEPS.length}</span>
               </p>
-              <p className="text-[10px] font-body text-muted-foreground">~{currentStep.estimate}</p>
+              <p className="text-xs font-body text-muted-foreground">~{currentStep.estimate}</p>
             </div>
           </div>
 
           {/* Progress Bar */}
-          <div className="w-full h-1.5 bg-muted/50 rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden" role="progressbar" aria-label="Profile progress" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1}>
             <motion.div className="h-full rounded-full" initial={{ width: 0 }}
               animate={{ width: `${progress}%` }} transition={{ duration: 0.5, ease: 'easeOut' }}
               style={{ background: currentStep.accentColor }} />
           </div>
 
           {/* Step indicators */}
-          <div className="flex justify-between mt-2">
+          <ol className="flex justify-between mt-2" aria-label="Steps">
             {STEPS.map((s, i) => (
-              <div key={i} onClick={() => { if (i < step) { setDirection(-1); setStep(i); } }}
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold font-body transition-all cursor-pointer
-                  ${i < step ? 'text-white' : i === step ? 'text-white scale-110' : 'bg-muted/50 text-muted-foreground'}`}
-                style={i < step ? { background: '#8B6F47' } : i === step ? { background: currentStep.accentColor } : {}}>
-                {i < step ? '✓' : i + 1}
-              </div>
+              <li key={i}>
+                <button type="button" disabled={i >= step}
+                  onClick={() => { setError(''); setDirection(-1); setStep(i); }}
+                  aria-label={`Step ${i + 1}: ${s.title}${i < step ? ' (completed, go back)' : i === step ? ' (current)' : ''}`}
+                  aria-current={i === step ? 'step' : undefined}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold font-body transition-all
+                    ${i < step ? 'text-[#171914] cursor-pointer' : i === step ? 'text-[#171914]' : 'bg-muted text-muted-foreground'} disabled:cursor-default`}
+                  style={i < step ? { background: 'var(--c-accent)' } : i === step ? { background: currentStep.accentColor } : {}}>
+                  {i < step ? <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> : i + 1}
+                </button>
+              </li>
             ))}
-          </div>
+          </ol>
         </div>
       </header>
 
       {/* ═══ CARD CONTENT ═══ */}
-      <main className="flex-1 flex items-start justify-center px-4 py-8 overflow-y-auto">
+      <main id="main-content" className="flex-1 flex items-start justify-center px-4 py-8 overflow-y-auto">
         <div className="w-full max-w-2xl">
           <AnimatePresence mode="wait" custom={direction}>
             <motion.div key={step} custom={direction} variants={slideVariants}
@@ -373,9 +405,9 @@ export default function FIREOnboarding() {
           <AnimatePresence>
             {error && (
               <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="mt-4 rounded-xl px-4 py-3 flex items-center gap-2 text-sm font-body border"
-                style={{ background: 'rgba(239,68,68,0.06)', borderColor: 'rgba(239,68,68,0.2)', color: '#ef4444' }}>
-                <AlertTriangle className="w-4 h-4 flex-shrink-0" />{error}
+                role="alert"
+                className="mt-4 rounded-xl px-4 py-3 flex items-center gap-2 text-sm font-body border border-destructive/30 bg-destructive/5 text-destructive">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />{error}
               </motion.div>
             )}
           </AnimatePresence>
@@ -390,23 +422,30 @@ export default function FIREOnboarding() {
 
             {step < STEPS.length - 1 ? (
               <button onClick={next}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-body font-semibold text-white hover:opacity-90 transition-opacity shadow-lg"
+                className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-body font-semibold text-[#171914] hover:opacity-90 transition-opacity shadow-lg"
                 style={{ background: currentStep.accentColor }}>
                 Next <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
               <button onClick={handleSaveProfile} disabled={saving}
-                className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-body font-semibold text-white hover:opacity-90 transition-opacity shadow-lg disabled:opacity-50"
-                style={{ background: '#c2703e' }}>
+                className="flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-body font-semibold text-[#171914] hover:opacity-90 transition-opacity shadow-lg disabled:opacity-50"
+                style={{ background: 'var(--c-accent)' }}>
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {saving ? 'Saving...' : 'Generate My FIRE Plan'}
+                {saving ? 'Saving…' : `Save & open ${nextLabel}`}
               </button>
             )}
           </div>
 
-          <p className="text-center text-[10px] text-muted-foreground font-body mt-4 flex items-center justify-center gap-1">
-            <Lock className="w-3 h-3" /> Your data is encrypted and never shared. Only you can see it.
+          <p className="text-center text-xs text-muted-foreground font-body mt-4 flex items-center justify-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Stored in this browser, and synced to your own account if you're signed in. Never shared.
           </p>
+          {isEditing && (
+            <p className="text-center text-xs mt-2">
+              <Link to={nextPath}
+                onClick={() => { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(STEP_KEY); }}
+                className="text-muted-foreground underline underline-offset-4 hover:text-foreground">Cancel and go back to {nextLabel}</Link>
+            </p>
+          )}
         </div>
       </main>
     </div>
@@ -426,7 +465,7 @@ function Step1({ data, update, updateNested, hasAutoFill }: {
     <div className="space-y-5">
       {hasAutoFill && (
         <div className="rounded-lg p-3 text-xs font-body flex items-center gap-2"
-          style={{ background: 'rgba(139,111,71,0.08)', color: '#8B6F47', border: '1px solid rgba(139,111,71,0.2)' }}>
+          style={{ background: 'rgba(249,104,53,0.08)', color: 'hsl(var(--accent-text))', border: '1px solid rgba(249,104,53,0.2)' }}>
           <CheckCircle2 className="w-4 h-4" /> Some fields have been auto-filled from your signup. Feel free to edit them.
         </div>
       )}
@@ -461,7 +500,7 @@ function Step1({ data, update, updateNested, hasAutoFill }: {
       </div>
 
       {data.dob && (
-        <div className="rounded-lg p-3 text-sm font-body" style={{ background: 'rgba(139,111,71,0.08)', color: '#8B6F47', border: '1px solid rgba(139,111,71,0.2)' }}>
+        <div className="rounded-lg p-3 text-sm font-body" style={{ background: 'rgba(249,104,53,0.08)', color: 'hsl(var(--accent-text))', border: '1px solid rgba(249,104,53,0.2)' }}>
           🎂 You are <span className="font-bold">{Math.floor((Date.now() - new Date(data.dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000))}</span> years old
           {Math.floor((Date.now() - new Date(data.dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) < 35 ? " — plenty of time to build wealth!" : ""}
         </div>
@@ -499,17 +538,17 @@ function Step2({ data, update }: { data: FormData; update: (field: keyof FormDat
               <p className="text-[10px] text-muted-foreground font-body">Monthly Income</p>
             </div>
             <div>
-              <p className="text-lg font-display" style={{ color: surplus > 0 ? '#10b981' : '#ef4444' }}>₹{formatINR(Math.round(Math.abs(surplus)))}</p>
+              <p className="text-lg font-display" style={{ color: surplus > 0 ? 'var(--c-sage)' : 'var(--c-critical)' }}>₹{formatINR(Math.round(Math.abs(surplus)))}</p>
               <p className="text-[10px] text-muted-foreground font-body">{surplus >= 0 ? 'Surplus' : 'Deficit'} (pre-EMI)</p>
             </div>
             <div>
-              <p className="text-lg font-display" style={{ color: savingsRate >= 50 ? '#10b981' : savingsRate >= 30 ? '#f59e0b' : '#ef4444' }}>{savingsRate.toFixed(0)}%</p>
+              <p className="text-lg font-display" style={{ color: savingsRate >= 50 ? 'var(--c-sage)' : savingsRate >= 30 ? 'var(--c-accent)' : 'var(--c-critical)' }}>{savingsRate.toFixed(0)}%</p>
               <p className="text-[10px] text-muted-foreground font-body">Savings Rate</p>
             </div>
           </div>
-          {savingsRate >= 50 && <p className="text-xs font-body text-center" style={{ color: '#10b981' }}>🔥 50%+ savings rate — you're on the fast track to FIRE!</p>}
-          {savingsRate >= 20 && savingsRate < 50 && <p className="text-xs font-body text-center" style={{ color: '#f59e0b' }}>👍 Decent start. FIRE typically needs 30-50% to retire early.</p>}
-          {savingsRate >= 0 && savingsRate < 20 && <p className="text-xs font-body text-center" style={{ color: '#ef4444' }}>⚠️ Low savings rate. We'll help you find ways to increase this.</p>}
+          {savingsRate >= 50 && <p className="text-xs font-body text-center" style={{ color: 'hsl(var(--success))' }}>🔥 50%+ savings rate — you're on the fast track to FIRE!</p>}
+          {savingsRate >= 20 && savingsRate < 50 && <p className="text-xs font-body text-center" style={{ color: 'hsl(var(--accent-text))' }}>👍 Decent start. FIRE typically needs 30-50% to retire early.</p>}
+          {savingsRate >= 0 && savingsRate < 20 && <p className="text-xs font-body text-center" style={{ color: 'hsl(var(--destructive))' }}>⚠️ Low savings rate. We'll help you find ways to increase this.</p>}
         </div>
       )}
     </div>
@@ -547,9 +586,9 @@ function Step3({ data, update }: { data: FormData; update: (field: keyof FormDat
       </div>
 
       {totalAssets > 0 && (
-        <div className="rounded-xl p-4 text-center" style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.15)' }}>
+        <div className="rounded-xl p-4 text-center" style={{ background: 'rgba(159,191,127,0.06)', border: '1px solid rgba(159,191,127,0.15)' }}>
           <p className="text-xs text-muted-foreground font-body">Total Assets</p>
-          <p className="text-2xl font-display" style={{ color: '#10b981' }}>{formatCompact(totalAssets)}</p>
+          <p className="text-2xl font-display" style={{ color: 'hsl(var(--success))' }}>{formatCompact(totalAssets)}</p>
           <p className="text-[10px] text-muted-foreground font-body">This becomes your starting point on the FIRE journey</p>
         </div>
       )}
@@ -586,15 +625,15 @@ function Step4({ data, update, updateNested }: {
       {data.missed_emi && <CurrencyInput label="Missed EMI Amount" value={data.missed_emi_amount} onChange={(v) => update('missed_emi_amount', v)} />}
 
       {totalEMI > 0 && (
-        <div className="rounded-xl p-4" style={{ background: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.15)' }}>
+        <div className="rounded-xl p-4" style={{ background: 'rgba(255,92,77,0.05)', border: '1px solid rgba(255,92,77,0.15)' }}>
           <div className="flex justify-between items-center">
             <div>
               <p className="text-xs text-muted-foreground font-body">Total Monthly EMI</p>
-              <p className="text-xl font-display" style={{ color: '#ef4444' }}>₹{formatINR(totalEMI)}</p>
+              <p className="text-xl font-display" style={{ color: 'hsl(var(--destructive))' }}>₹{formatINR(totalEMI)}</p>
             </div>
             <div className="text-right">
               <p className="text-xs text-muted-foreground font-body">EMI-to-Income</p>
-              <p className="text-lg font-display" style={{ color: data.gross_annual_income > 0 && (totalEMI / (data.gross_annual_income / 12)) * 100 > 50 ? '#ef4444' : '#f59e0b' }}>
+              <p className="text-lg font-display" style={{ color: data.gross_annual_income > 0 && (totalEMI / (data.gross_annual_income / 12)) * 100 > 50 ? 'var(--c-critical)' : 'var(--c-accent)' }}>
                 {data.gross_annual_income > 0 ? `${((totalEMI / (data.gross_annual_income / 12)) * 100).toFixed(0)}%` : 'N/A'}
               </p>
             </div>
@@ -602,8 +641,8 @@ function Step4({ data, update, updateNested }: {
         </div>
       )}
       {totalEMI === 0 && (
-        <div className="rounded-xl p-4 text-center" style={{ background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.15)' }}>
-          <p className="text-sm font-body font-medium" style={{ color: '#10b981' }}>🎉 Debt Free!</p>
+        <div className="rounded-xl p-4 text-center" style={{ background: 'rgba(159,191,127,0.06)', border: '1px solid rgba(159,191,127,0.15)' }}>
+          <p className="text-sm font-body font-medium" style={{ color: 'hsl(var(--success))' }}>🎉 Debt Free!</p>
           <p className="text-[10px] text-muted-foreground font-body">No EMIs means more money for investments</p>
         </div>
       )}
@@ -646,11 +685,11 @@ function AssessmentRow({ label, current, recommended, suffix }: { label: string;
   return (
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-2">
-        <div className="w-2 h-2 rounded-full" style={{ background: adequate ? '#10b981' : '#ef4444' }} />
+        <div className="w-2 h-2 rounded-full" style={{ background: adequate ? 'var(--c-sage)' : 'var(--c-critical)' }} />
         <span className="text-xs font-body text-foreground">{label}</span>
       </div>
       <div className="text-right">
-        <span className="text-xs font-body font-medium" style={{ color: adequate ? '#10b981' : '#ef4444' }}>{formatCompact(current)}</span>
+        <span className="text-xs font-body font-medium" style={{ color: adequate ? 'var(--c-sage)' : 'var(--c-critical)' }}>{formatCompact(current)}</span>
         <span className="text-[10px] text-muted-foreground font-body ml-1">{suffix}</span>
       </div>
     </div>
@@ -701,10 +740,10 @@ function Step6({ data, update }: { data: FormData; update: (field: keyof FormDat
         tooltip="Not sure? New regime is default from FY 2023-24. We'll compare both and recommend." />
 
       {data.tax_80c_investments > 0 && (
-        <div className="rounded-xl p-3 text-xs font-body" style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.15)' }}>
-          <p className="font-medium mb-1" style={{ color: '#f59e0b' }}>80C Utilization: ₹{formatINR(data.tax_80c_investments)} / ₹1,50,000</p>
+        <div className="rounded-xl p-3 text-xs font-body" style={{ background: 'rgba(249,104,53,0.06)', border: '1px solid rgba(249,104,53,0.15)' }}>
+          <p className="font-medium mb-1" style={{ color: 'hsl(var(--accent-text))' }}>80C Utilization: ₹{formatINR(data.tax_80c_investments)} / ₹1,50,000</p>
           <div className="w-full h-1.5 bg-muted/50 rounded-full overflow-hidden">
-            <div className="h-full rounded-full" style={{ background: '#f59e0b', width: `${Math.min((data.tax_80c_investments / 150000) * 100, 100)}%` }} />
+            <div className="h-full rounded-full" style={{ background: 'var(--c-accent)', width: `${Math.min((data.tax_80c_investments / 150000) * 100, 100)}%` }} />
           </div>
           {data.tax_80c_investments < 150000 && (
             <p className="text-muted-foreground mt-1">Gap: ₹{formatINR(150000 - data.tax_80c_investments)} — we'll suggest ELSS funds to fill this</p>
@@ -740,9 +779,9 @@ function Step7({ data, update }: { data: FormData; update: (field: keyof FormDat
     <div className="space-y-6">
       <RadioCards label="What's your risk appetite?" value={data.risk_profile} onChange={(v) => update('risk_profile', v)}
         options={[
-          { value: 'conservative', label: 'Conservative', emoji: '🛡️', description: 'Safety first. OK with lower returns.', color: 'border-blue-500 bg-blue-500/10' },
-          { value: 'moderate', label: 'Moderate', emoji: '⚖️', description: 'Balanced growth. Can handle some dips.', color: 'border-emerald-500 bg-emerald-500/10' },
-          { value: 'aggressive', label: 'Aggressive', emoji: '🚀', description: 'Max growth. Comfortable with 30%+ drops.', color: 'border-orange-500 bg-orange-500/10' },
+          { value: 'conservative', label: 'Conservative', emoji: '🛡️', description: 'Safety first. OK with lower returns.', color: 'border-foreground bg-foreground/10' },
+          { value: 'moderate', label: 'Moderate', emoji: '⚖️', description: 'Balanced growth. Can handle some dips.', color: 'border-success bg-success/10' },
+          { value: 'aggressive', label: 'Aggressive', emoji: '🚀', description: 'Max growth. Comfortable with 30%+ drops.', color: 'border-primary bg-primary/10' },
         ]} />
 
       <div className="space-y-3">
@@ -768,7 +807,7 @@ function Step7({ data, update }: { data: FormData; update: (field: keyof FormDat
             className="account-card rounded-xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-display font-medium text-foreground">Goal {i + 1}</p>
-              <button type="button" onClick={() => removeGoal(i)} className="text-muted-foreground hover:text-red-500 transition-colors"><Trash2 className="w-4 h-4" /></button>
+              <button type="button" onClick={() => removeGoal(i)} className="text-muted-foreground hover:text-destructive transition-colors"><Trash2 className="w-4 h-4" /></button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -832,9 +871,9 @@ function Step8({ data, update }: { data: FormData; update: (field: keyof FormDat
       <RadioCards label="Preferred FIRE Path" value={data.fire_variant_preference}
         onChange={(v) => update('fire_variant_preference', v)}
         options={[
-          { value: 'lean', label: 'Lean FIRE', emoji: '🌿', description: 'Minimalist. Retire earliest on essentials.', color: 'border-emerald-500 bg-emerald-500/10' },
+          { value: 'lean', label: 'Lean FIRE', emoji: '🌿', description: 'Minimalist. Retire earliest on essentials.', color: 'border-success bg-success/10' },
           { value: 'regular', label: 'Regular FIRE', emoji: '🔥', description: 'Current lifestyle. Most popular choice.', color: 'border-[hsl(var(--accent))] bg-[hsl(var(--accent))]/10' },
-          { value: 'fat', label: 'Fat FIRE', emoji: '👑', description: 'Premium living. Takes longer, lives larger.', color: 'border-amber-500 bg-amber-500/10' },
+          { value: 'fat', label: 'Fat FIRE', emoji: '👑', description: 'Premium living. Takes longer, lives larger.', color: 'border-primary bg-primary/10' },
         ]} />
 
       {/* Expense customization */}
@@ -842,7 +881,7 @@ function Step8({ data, update }: { data: FormData; update: (field: keyof FormDat
         <p className="text-sm font-display font-medium text-foreground">Monthly Expenses by Variant</p>
         <div className="grid grid-cols-3 gap-3">
           <div className="space-y-1.5">
-            <label className="text-[11px] font-body font-medium flex items-center gap-1" style={{ color: '#10b981' }}>
+            <label className="text-[11px] font-body font-medium flex items-center gap-1" style={{ color: 'hsl(var(--success))' }}>
               <Leaf className="w-3 h-3" /> Lean
             </label>
             <div className="flex items-center bg-background border border-border/60 rounded-lg">
@@ -855,10 +894,10 @@ function Step8({ data, update }: { data: FormData; update: (field: keyof FormDat
             <p className="text-[9px] text-muted-foreground font-body">Default: 60% of current</p>
           </div>
           <div className="space-y-1.5">
-            <label className="text-[11px] font-body font-medium flex items-center gap-1" style={{ color: '#c2703e' }}>
+            <label className="text-[11px] font-body font-medium flex items-center gap-1" style={{ color: 'hsl(var(--accent-text))' }}>
               <Flame className="w-3 h-3" /> Regular
             </label>
-            <div className="flex items-center bg-muted/30 border rounded-lg" style={{ borderColor: 'rgba(194,112,62,0.3)' }}>
+            <div className="flex items-center bg-muted/30 border rounded-lg" style={{ borderColor: 'rgba(249,104,53,0.3)' }}>
               <span className="pl-2.5 text-muted-foreground text-[10px]">₹</span>
               <input type="text" value={formatINR(data.monthly_expenses)} disabled
                 className="flex-1 bg-transparent py-2.5 px-1.5 text-muted-foreground text-sm font-body outline-none w-full" />
@@ -866,7 +905,7 @@ function Step8({ data, update }: { data: FormData; update: (field: keyof FormDat
             <p className="text-[9px] text-muted-foreground font-body">Same as Step 2</p>
           </div>
           <div className="space-y-1.5">
-            <label className="text-[11px] font-body font-medium flex items-center gap-1" style={{ color: '#b8860b' }}>
+            <label className="text-[11px] font-body font-medium flex items-center gap-1" style={{ color: 'hsl(var(--accent-text))' }}>
               <Crown className="w-3 h-3" /> Fat
             </label>
             <div className="flex items-center bg-background border border-border/60 rounded-lg">
@@ -894,7 +933,7 @@ function Step8({ data, update }: { data: FormData; update: (field: keyof FormDat
               update('fat_target_retirement_age', val);
             }} min={25} max={70}
             className="w-full bg-background border border-border/60 rounded-lg py-3 px-4 text-center text-foreground text-lg font-body outline-none transition-all"
-            style={{ borderColor: 'rgba(194,112,62,0.3)' }} />
+            style={{ borderColor: 'rgba(249,104,53,0.3)' }} />
           <p className="text-[10px] text-muted-foreground font-body">Age you want to achieve Financial Independence</p>
         </div>
       </div>
@@ -931,8 +970,8 @@ function Step8({ data, update }: { data: FormData; update: (field: keyof FormDat
       )}
 
       {/* Summary */}
-      <div className="rounded-xl p-5 text-center space-y-2" style={{ background: 'rgba(194,112,62,0.06)', border: '1px solid rgba(194,112,62,0.15)' }}>
-        <Sparkles className="w-6 h-6 mx-auto" style={{ color: '#c2703e' }} />
+      <div className="rounded-xl p-5 text-center space-y-2" style={{ background: 'rgba(249,104,53,0.06)', border: '1px solid rgba(249,104,53,0.15)' }}>
+        <Sparkles className="w-6 h-6 mx-auto" style={{ color: 'hsl(var(--accent-text))' }} />
         <p className="text-sm font-display font-semibold text-foreground">Ready to see your FIRE roadmap!</p>
         <p className="text-xs text-muted-foreground font-body">Click "Generate My FIRE Plan" below to build your personalized month-by-month journey to financial independence.</p>
       </div>

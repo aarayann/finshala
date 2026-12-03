@@ -10,7 +10,6 @@ import io
 import json
 import sys
 import tempfile
-import requests as py_requests
 
 # Fix Windows cp1252 encoding for emoji output
 if sys.platform == 'win32':
@@ -18,14 +17,20 @@ if sys.platform == 'win32':
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
     os.environ['PYTHONIOENCODING'] = 'utf-8'
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, g
 from flask_cors import CORS
+
+from auth import load_env_file, require_auth, auth_configured
+
+# Secrets live in backend/python_api/.env (never in frontend code)
+load_env_file(os.path.join(os.path.dirname(__file__), '.env'))
 
 import pdfplumber
 import pikepdf
 
 app = Flask(__name__)
-CORS(app)
+_origins = [o.strip() for o in os.environ.get('CORS_ORIGINS', '').split(',') if o.strip()]
+CORS(app, origins=_origins or '*', allow_headers=['Content-Type', 'Authorization'])
 
 # Register AI Shala Blueprint
 try:
@@ -41,7 +46,8 @@ except Exception as e:
 
 @app.route('/api/health', methods=['GET'])
 def health():
-    return jsonify({"status": "ok", "message": "Form16 Python API is running"})
+    from ai_shala.llm_client import get_llm_client
+    return jsonify({"status": "ok", "auth_configured": auth_configured(), "ai_configured": get_llm_client().configured})
 
 
 # ═══════════════════════════════════════════════
@@ -49,6 +55,7 @@ def health():
 # ═══════════════════════════════════════════════
 
 @app.route('/api/parse-form16', methods=['POST'])
+@require_auth
 def parse_form16():
     if 'file' not in request.files:
         return jsonify({"error": "No file uploaded"}), 400
@@ -410,6 +417,7 @@ def extract_field(text, pattern, default=''):
 from health_score_engine import HealthScoreEngine
 
 @app.route('/api/calculate-health-score', methods=['POST'])
+@require_auth
 def calculate_health_score():
     """Accept a HealthProfile JSON, return full HealthScoreResult."""
     try:
@@ -436,6 +444,7 @@ def calculate_health_score():
 from fire_engine import FIREEngine
 
 @app.route('/api/calculate-fire-plan', methods=['POST'])
+@require_auth
 def calculate_fire_plan():
     """Accept a FIRE profile JSON, return full Lean/Regular/Fat scenarios."""
     try:
@@ -463,6 +472,7 @@ from report_generator import generate_fire_pdf, generate_tax_pdf, generate_healt
 from flask import send_file
 
 @app.route('/api/generate-report/<report_type>', methods=['POST'])
+@require_auth
 def generate_report(report_type):
     """Generate and return structured PDF reports."""
     try:
@@ -504,102 +514,94 @@ def generate_report(report_type):
         return jsonify({"error": str(e)}), 500
 
 # ═══════════════════════════════════════════════
-# CHATBOT ENDPOINT — Ollama llama3.1:8b
+# AI ENDPOINTS — Groq (no simulated answers)
 # ═══════════════════════════════════════════════
 
-OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "llama3.1:8b")
+FINSHALA_SYSTEM_PROMPT = """You are Finshala AI, a knowledgeable assistant for Indian personal finance.
+You help with tax planning (Old vs New regime, 80C, 80D, HRA, Section 24b), FIRE planning,
+financial health, investing (SIP, mutual funds, ELSS, NPS, PPF) and insurance.
+Rules: be concise and specific, use Indian Rupees (₹), use bullet points for lists,
+say so honestly when you are unsure, keep answers under 200 words unless asked for detail,
+and remind users that this is educational information, not personalised financial advice."""
 
-FINSHALA_SYSTEM_PROMPT = """You are Finshala AI — a warm, knowledgeable Indian financial advisor assistant.
-You help users with:
-- Tax planning (Old vs New regime, 80C, 80D, HRA, Section 24b)
-- FIRE planning (Financial Independence, Retire Early)
-- Money Health Score analysis
-- Investment advice (SIP, mutual funds, ELSS, NPS, PPF)
-- Insurance guidance (term, health)
-- General personal finance questions
 
-Rules:
-- Be concise but helpful. Use bullet points when listing.
-- Use Indian Rupee (₹) for amounts.
-- Reference Indian tax laws and financial products.
-- Be friendly and conversational. Use simple language.
-- If unsure, say so honestly.
-- Keep responses under 200 words unless the user asks for detail."""
+def _ai_error_response(err):
+    return jsonify({"error": "ai_unavailable", "message": str(err)}), 503
+
+
+# Public chat is open to everyone, so cap usage per visitor to protect the Groq quota.
+_chat_hits: dict = {}
+CHAT_LIMIT, CHAT_WINDOW = 20, 600  # 20 messages per 10 minutes per IP
+
+
+def _chat_rate_limited() -> bool:
+    import time as _t
+    ip = (request.headers.get('X-Forwarded-For', '').split(',')[0].strip() or request.remote_addr or 'unknown')
+    now = _t.time()
+    hits = [t for t in _chat_hits.get(ip, []) if now - t < CHAT_WINDOW]
+    if len(hits) >= CHAT_LIMIT:
+        _chat_hits[ip] = hits
+        return True
+    hits.append(now)
+    _chat_hits[ip] = hits
+    if len(_chat_hits) > 5000:
+        _chat_hits.clear()
+    return False
 
 
 @app.route('/api/chat', methods=['POST'])
 def chatbot():
-    """Chat endpoint using Ollama llama3.1:8b for fast local inference."""
+    """Ask Finshala chat (public: no login needed, no user data used). Conversation in, Groq answer out."""
+    if _chat_rate_limited():
+        return jsonify({"error": "rate_limited", "message": "You've sent a lot of messages. Please wait a few minutes and try again."}), 429
+    from ai_shala.llm_client import get_llm_client, LLMUnavailable
+    body = request.get_json(force=True) or {}
+    user_message = (body.get("message") or "").strip()
+    if not user_message:
+        return jsonify({"error": "bad_request", "message": "Type a question first."}), 400
+    if len(user_message) > 2000:
+        return jsonify({"error": "bad_request", "message": "Please keep your question under 2,000 characters."}), 400
+    messages = [{"role": "system", "content": FINSHALA_SYSTEM_PROMPT}]
+    for msg in (body.get("history") or [])[-10:]:
+        role = "assistant" if msg.get("role") == "bot" else "user"
+        content = str(msg.get("content", ""))[:4000]
+        if content:
+            messages.append({"role": role, "content": content})
+    if messages[-1].get("content") != user_message:
+        messages.append({"role": "user", "content": user_message[:4000]})
     try:
-        body = request.get_json(force=True)
-        user_message = body.get("message", "").strip()
-        history = body.get("history", [])
-
-        if not user_message:
-            return jsonify({"error": "No message provided"}), 400
-
-        # Build messages array
-        messages = [{"role": "system", "content": FINSHALA_SYSTEM_PROMPT}]
-
-        # Add conversation history (last 10 messages to keep context manageable)
-        for msg in history[-10:]:
-            role = "assistant" if msg.get("role") == "bot" else "user"
-            messages.append({"role": role, "content": msg.get("content", "")})
-
-        messages.append({"role": "user", "content": user_message})
-
-        # Call Ollama
-        try:
-            resp = py_requests.post(
-                f"{OLLAMA_URL}/api/chat",
-                json={
-                    "model": CHAT_MODEL,
-                    "messages": messages,
-                    "stream": False,
-                    "options": {
-                        "temperature": 0.7,
-                        "num_predict": 512,
-                    }
-                },
-                timeout=60
-            )
-
-            if resp.status_code == 200:
-                data = resp.json()
-                reply = data.get("message", {}).get("content", "").strip()
-                if reply:
-                    return jsonify({"reply": reply, "model": CHAT_MODEL})
-
-            # If Ollama fails, try with the model name without tag
-            print(f"[Chatbot] Ollama returned {resp.status_code}, trying fallback...")
-        except Exception as e:
-            print(f"[Chatbot] Ollama connection failed: {e}")
-
-        # Fallback: use HF LLM client if available
-        try:
-            from ai_shala.llm_client import get_llm_client
-            client = get_llm_client()
-            result = client.chat(messages, max_tokens=512, temperature=0.7)
-            return jsonify({"reply": result["text"], "model": result["model_used"]})
-        except Exception as e2:
-            print(f"[Chatbot] HF fallback also failed: {e2}")
-
-        # Final fallback
-        return jsonify({
-            "reply": "I'm having trouble connecting to my AI engine right now. Please make sure Ollama is running with llama3.1:8b model. You can start it with: `ollama run llama3.1:8b`",
-            "model": "fallback"
-        })
-
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+        result = get_llm_client().chat(messages, max_tokens=600, temperature=0.6)
+    except LLMUnavailable as e:
+        return _ai_error_response(e)
+    return jsonify({"reply": result["text"], "model": result["model_used"]})
 
 
-# ═══════════════════════════════════════════════
-# RUN
-# ═══════════════════════════════════════════════
+ALLOWED_ROLES = {"system", "user", "assistant"}
+
+
+@app.route('/api/ai/chat', methods=['POST'])
+@require_auth
+def ai_chat():
+    """General completion used by the Tax Wizard (regime explanation, tax Q&A, Form 16 extraction)."""
+    from ai_shala.llm_client import get_llm_client, LLMUnavailable, MODELS
+    body = request.get_json(force=True) or {}
+    messages = [
+        {"role": m.get("role"), "content": str(m.get("content", ""))[:12000]}
+        for m in (body.get("messages") or [])
+        if m.get("role") in ALLOWED_ROLES and m.get("content")
+    ][:20]
+    if not messages:
+        return jsonify({"error": "bad_request", "message": "No messages provided."}), 400
+    max_tokens = max(64, min(int(body.get("max_tokens") or 800), 2000))
+    temperature = max(0.0, min(float(body.get("temperature") or 0.5), 1.0))
+    model = MODELS["FAST"] if body.get("fast") else MODELS["PRIMARY"]
+    try:
+        result = get_llm_client().chat(messages, model=model, max_tokens=max_tokens,
+                                       temperature=temperature, json_mode=bool(body.get("json")))
+    except LLMUnavailable as e:
+        return _ai_error_response(e)
+    return jsonify({"text": result["text"], "model": result["model_used"], "latency_ms": result["latency_ms"]})
+
 
 if __name__ == '__main__':
     print("Finshala Python API running on http://localhost:5000")
@@ -615,4 +617,5 @@ if __name__ == '__main__':
     print("   POST /api/v2/ai-shala/analyze     - Full AI pipeline")
     print("   POST /api/v2/ai-shala/explain-score - XAI explanation")
     print("   POST /api/v2/ai-shala/stress-test - Stress testing")
-    app.run(host='0.0.0.0', port=5000, debug=True)
+    # Debug mode exposes the Werkzeug debugger; only enable it explicitly for local work.
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)), debug=os.environ.get('FLASK_DEBUG') == '1')

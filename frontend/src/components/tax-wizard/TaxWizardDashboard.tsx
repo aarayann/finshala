@@ -5,7 +5,7 @@ import {
   XCircle, AlertTriangle, Zap, TrendingUp, ChevronRight,
   PieChart, BarChart3, Target, Lock, Loader2, Sparkles,
   ArrowUpRight, Calculator, Wallet, Info, Send, Bot, User,
-  MessageCircle,
+  MessageCircle, FileDown,
 } from 'lucide-react';
 import {
   TaxWizardEngine, buildForm16FromProfile,
@@ -14,40 +14,31 @@ import {
 import { Form16Parser } from '@/services/form16-parser';
 import { finshalaAI, type AIResponse } from '@/services/llm-service';
 import { useUserProfile, toTaxProfile } from '@/hooks/useUserProfile';
-import ProfileGate from '@/components/ProfileGate';
+import PageHeader from '@/components/PageHeader';
+import CountUp from '@/components/CountUp';
+import { useReportDownload } from '@/hooks/useReportDownload';
+import { featureById } from '@/lib/features';
+import { toast } from 'sonner';
+
+const TAX_FEATURE = featureById('tax')!;
 
 // ═══════════════════════════════════════════════
 // FINSHALA THEME PALETTE
 // ═══════════════════════════════════════════════
 
 const T = {
-  copper: '#8B6F47',
-  gold: '#B8860B',
-  olive: '#6B7F3A',
-  terracotta: '#c2703e',
-  sienna: '#A0522D',
-  sage: '#5F8575',
+  copper: 'var(--c-accent)',
+  gold: 'var(--c-accent)',
+  olive: 'var(--c-sage)',
+  terracotta: 'var(--c-accent)',
+  sienna: 'var(--c-accent)',
+  sage: 'var(--c-sage)',
 };
 
 // ═══════════════════════════════════════════════
 // MOCK PROFILE (used when no real data)
 // ═══════════════════════════════════════════════
 
-const MOCK_PROFILE: TaxProfile = {
-  full_name: 'Rahul Sharma',
-  gross_annual_income: 1550000,
-  current_tax_regime: 'new',
-  tax_basic_salary: 620000,
-  tax_hra_received: 310000,
-  tax_rent_paid: 20000,
-  tax_is_metro_city: true,
-  tax_80c_investments: 110000,
-  tax_80d_medical: 25000,
-  tax_nps_80ccd_1b: 0,
-  tax_home_loan_interest: 0,
-  risk_profile: 'moderate',
-  dependents: { parents: 2, children: 0 },
-};
 
 
 // ═══════════════════════════════════════════════
@@ -56,8 +47,12 @@ const MOCK_PROFILE: TaxProfile = {
 
 export default function TaxWizardDashboard() {
   const { profile, hasProfile } = useUserProfile();
-  const [data, setData] = useState<TaxWizardResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  // Analysis always uses the user's saved profile (the route is gated on it)
+  const activeProfile: TaxProfile = profile as any; // the route guard guarantees a saved profile
+
+  const [data, setData] = useState<TaxWizardResult | null>(() =>
+    new TaxWizardEngine(buildForm16FromProfile(activeProfile), activeProfile).analyze()
+  );
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [dragOver, setDragOver] = useState(false);
@@ -69,26 +64,14 @@ export default function TaxWizardDashboard() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [passwordError, setPasswordError] = useState('');
 
-  // Run initial analysis with user profile or mock
-  const activeProfile: TaxProfile = hasProfile && profile ? (profile as any) : MOCK_PROFILE;
-
-  useState(() => {
-    const form16 = buildForm16FromProfile(activeProfile);
-    const engine = new TaxWizardEngine(form16, activeProfile);
-    setData(engine.analyze());
-  });
-
-  const regenerate = () => {
-    setLoading(true);
-    setTimeout(() => {
-      const form16 = buildForm16FromProfile(activeProfile);
-      const engine = new TaxWizardEngine(form16, activeProfile);
-      setData(engine.analyze());
-      setLoading(false);
-    }, 600);
+  /** Discard any uploaded Form 16 and re-run the analysis from the saved profile. */
+  const resetToProfile = () => {
+    setData(new TaxWizardEngine(buildForm16FromProfile(activeProfile), activeProfile).analyze());
+    toast.success('Analysis reset to your profile data');
   };
 
-  if (!hasProfile) return <ProfileGate />;
+  // The PDF is generated from exactly what is on screen (including uploaded Form 16 results)
+  const { download, generating } = useReportDownload();
 
   const parseWithPassword = useCallback(async (file: File, password?: string) => {
     setUploading(true);
@@ -102,7 +85,7 @@ export default function TaxWizardDashboard() {
       const parsed = await parser.parse(buffer, password);
       setUploadProgress(80);
 
-      const engine = new TaxWizardEngine(parsed, MOCK_PROFILE);
+      const engine = new TaxWizardEngine(parsed, activeProfile);
       const result = engine.analyze();
       setData(result);
       setUploadProgress(100);
@@ -122,15 +105,15 @@ export default function TaxWizardDashboard() {
         setPasswordError(password ? 'Incorrect password. Please try again.' : '');
       } else {
         console.error('Upload error:', err);
-        alert('Failed to parse PDF: ' + msg);
+        toast.error("Couldn't read that Form 16", { description: msg || 'Please check the file and try again.' });
       }
     }
     setTimeout(() => { setUploading(false); setUploadProgress(0); }, 500);
-  }, []);
+  }, [activeProfile]);
 
   const handleUpload = useCallback(async (file: File) => {
     if (!file.name.toLowerCase().endsWith('.pdf')) {
-      alert('Please upload a PDF file');
+      toast.error('Please upload a PDF file', { description: 'Form 16 is usually issued as a PDF by your employer.' });
       return;
     }
     await parseWithPassword(file);
@@ -151,10 +134,9 @@ export default function TaxWizardDashboard() {
 
   const onFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow picking the same file again
     if (file) handleUpload(file);
   };
-
-  if (loading) return <TaxLoadingSkeleton />;
 
   return (
     <div className="min-h-screen bg-background text-foreground font-body pb-16">
@@ -165,8 +147,8 @@ export default function TaxWizardDashboard() {
             className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
               className="bg-card border border-border/50 rounded-2xl p-8 max-w-sm w-full shadow-2xl">
-              <div className="w-14 h-14 bg-[#B8860B]/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <Lock className="w-7 h-7 text-[#B8860B]" />
+              <div className="w-14 h-14 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <Lock className="w-7 h-7 text-accent-text" />
               </div>
               <h3 className="text-lg font-bold font-display text-ink text-center mb-1">Password Protected PDF</h3>
               <p className="text-xs text-ink-light text-center mb-5 font-medium">
@@ -176,9 +158,9 @@ export default function TaxWizardDashboard() {
                 💡 Usually it's your PAN (lowercase) + DOB (DDMMYYYY)
               </p>
               {passwordError && (
-                <div className="bg-red-50 border border-red-200 rounded-lg p-2.5 mb-4 flex items-center gap-2">
-                  <XCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
-                  <p className="text-xs font-medium text-red-600">{passwordError}</p>
+                <div className="bg-destructive/10 border border-destructive/40 rounded-lg p-2.5 mb-4 flex items-center gap-2">
+                  <XCircle className="w-4 h-4 text-destructive flex-shrink-0" />
+                  <p className="text-xs font-medium text-destructive">{passwordError}</p>
                 </div>
               )}
               <input
@@ -187,7 +169,7 @@ export default function TaxWizardDashboard() {
                 onChange={(e) => setPdfPassword(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handlePasswordSubmit()}
                 placeholder="Enter PDF password"
-                className="w-full px-4 py-3 rounded-xl border border-border bg-background text-ink text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#B8860B]/40 focus:border-[#B8860B] transition-all mb-4"
+                className="w-full px-4 py-3 rounded-xl border border-border bg-background text-ink text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary transition-all mb-4"
                 autoFocus
               />
               <div className="flex gap-3">
@@ -199,8 +181,8 @@ export default function TaxWizardDashboard() {
                 <button
                   onClick={handlePasswordSubmit}
                   disabled={!pdfPassword}
-                  className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white transition-all disabled:opacity-40"
-                  style={{ backgroundColor: '#B8860B' }}>
+                  className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-[#171914] transition-all disabled:opacity-40"
+                  style={{ backgroundColor: 'var(--c-accent)' }}>
                   Unlock & Parse
                 </button>
               </div>
@@ -208,25 +190,23 @@ export default function TaxWizardDashboard() {
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Header */}
-      <header className="border-b border-border/50 bg-background/80 backdrop-blur-sm sticky top-16 z-40 px-6 py-4">
-        <div className="max-w-[1200px] mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-[#B8860B]/10 rounded-xl text-[#B8860B]">
-              <Landmark className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold font-display text-ink">Tax Wizard</h1>
-              <p className="text-sm text-ink-light font-body mt-0.5">Upload Form 16 • Compare regimes • Save tax</p>
-            </div>
-          </div>
-          <button onClick={regenerate} className="flex items-center gap-2 px-4 py-2 bg-card border border-border/50 hover:bg-muted rounded-lg text-sm text-ink font-medium shadow-sm transition-colors">
-            <RefreshCw className="w-4 h-4" /> Refresh
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        feature={TAX_FEATURE}
+        subtitle="FY 2025-26 regime comparison from your profile, or upload your Form 16"
+        actions={
+          <>
+            <button onClick={resetToProfile} className="btn-secondary btn-sm">
+              <RefreshCw className="w-4 h-4" aria-hidden="true" /> Reset to profile
+            </button>
+            <button onClick={() => download('tax', data)} disabled={generating !== null || !data} className="btn-brand btn-sm">
+              {generating === 'tax' ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <FileDown className="w-4 h-4" aria-hidden="true" />}
+              Download PDF
+            </button>
+          </>
+        }
+      />
 
-      <main className="max-w-[1200px] mx-auto px-6 py-8 space-y-8">
+      <main id="main-content" className="wrap py-10 space-y-8">
         {/* Upload Area */}
         <UploadArea
           dragOver={dragOver} uploading={uploading} uploadProgress={uploadProgress}
@@ -269,43 +249,43 @@ function UploadArea({ dragOver, uploading, uploadProgress, hasData, confidence, 
       onDrop={onDrop} onDragOver={onDragOver} onDragLeave={onDragLeave}
       className={`relative border-2 border-dashed rounded-2xl p-8 text-center transition-all
         ${dragOver ? `border-[${T.gold}] bg-[${T.gold}]/5 scale-[1.01]` :
-        hasData ? 'border-[#6B7F3A]/30 bg-[#6B7F3A]/5' :
+        hasData ? 'border-success/30 bg-success/5' :
         'border-border bg-card hover:border-border/80'}`}
     >
       {uploading ? (
         <div className="space-y-4">
-          <Loader2 className="w-10 h-10 text-[#B8860B] mx-auto animate-spin" />
+          <Loader2 className="w-10 h-10 text-accent-text mx-auto animate-spin" />
           <p className="text-sm text-ink font-semibold">Parsing Form 16...</p>
           <div className="w-64 mx-auto h-2.5 bg-muted rounded-full overflow-hidden">
-            <motion.div className="h-full bg-[#B8860B] rounded-full" animate={{ width: `${uploadProgress}%` }} />
+            <motion.div className="h-full bg-primary rounded-full" animate={{ width: `${uploadProgress}%` }} />
           </div>
           <p className="text-xs text-ink-light">Extracting salary, deductions, tax computation...</p>
         </div>
       ) : hasData ? (
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <div className="p-3 bg-[#6B7F3A]/10 rounded-xl">
-              <CheckCircle2 className="w-6 h-6 text-[#6B7F3A]" />
+            <div className="p-3 bg-success/10 rounded-xl">
+              <CheckCircle2 className="w-6 h-6 text-success" />
             </div>
             <div className="text-left">
-              <p className="text-sm font-bold text-[#6B7F3A]">
-                {source === 'form16' ? '✅ Form 16 Analyzed' : '📋 Profile Data Analyzed'}
+              <p className="text-sm font-bold text-success">
+                {source === 'form16' ? 'Form 16 analysed' : 'Profile data analysed'}
               </p>
               <p className="text-xs text-ink-light font-medium">
                 {source === 'form16' ? `Parse confidence: ${confidence}%` : 'Using your onboarding data. Upload Form 16 for better accuracy.'}
               </p>
             </div>
           </div>
-          <label className="cursor-pointer flex items-center gap-2 px-4 py-2 bg-card border border-border/50 hover:bg-muted rounded-lg text-sm font-medium transition-colors shadow-sm">
+          <label className="cursor-pointer flex items-center gap-2 px-4 py-2 bg-card border border-border hover:bg-muted rounded-lg text-sm font-medium transition-colors shadow-sm focus-within:ring-2 focus-within:ring-ring min-h-[44px]">
             <Upload className="w-4 h-4" />
             {source === 'form16' ? 'Re-upload Form 16' : 'Upload Form 16'}
-            <input type="file" accept=".pdf" onChange={onFileSelect} className="hidden" />
+            <input type="file" accept=".pdf,application/pdf" onChange={onFileSelect} className="sr-only" aria-label="Upload Form 16 PDF" />
           </label>
         </div>
       ) : (
         <label className="cursor-pointer block space-y-4">
-          <div className="w-16 h-16 bg-[#B8860B]/10 rounded-2xl flex items-center justify-center mx-auto">
-            <Upload className="w-8 h-8 text-[#B8860B]" />
+          <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto">
+            <Upload className="w-8 h-8 text-accent-text" />
           </div>
           <div>
             <p className="text-base font-bold text-ink">Drop your Form 16 PDF here</p>
@@ -315,7 +295,7 @@ function UploadArea({ dragOver, uploading, uploadProgress, hasData, confidence, 
             <Lock className="w-3 h-3" />
             Encrypted • Data never shared • Stored locally
           </div>
-          <input type="file" accept=".pdf" onChange={onFileSelect} className="hidden" />
+          <input type="file" accept=".pdf,application/pdf" onChange={onFileSelect} className="sr-only" aria-label="Upload Form 16 PDF" />
         </label>
       )}
     </div>
@@ -333,11 +313,11 @@ function TaxHero({ data }: { data: TaxWizardResult }) {
   const totalOpp = savings + missedSavings;
 
   const cards = [
-    { label: 'Old Regime Tax', value: `₹${(data.old_regime.total_tax / 1000).toFixed(0)}K`, sub: `${data.old_regime.effective_rate}% effective`, icon: <FileText className="w-5 h-5" />, color: T.copper, highlight: data.recommended_regime === 'old' },
-    { label: 'New Regime Tax', value: `₹${(data.new_regime.total_tax / 1000).toFixed(0)}K`, sub: `${data.new_regime.effective_rate}% effective`, icon: <FileText className="w-5 h-5" />, color: T.sage, highlight: data.recommended_regime === 'new' },
-    { label: 'Regime Switch', value: data.is_currently_optimal ? '✓ Optimal' : `₹${(savings / 1000).toFixed(0)}K`, sub: data.is_currently_optimal ? 'Already best regime' : `Switch → ${data.recommended_regime}`, icon: <ArrowRight className="w-5 h-5" />, color: savings > 0 ? T.olive : '#999' },
-    { label: 'Missed Deductions', value: `₹${(missedSavings / 1000).toFixed(0)}K`, sub: `${data.missed_deductions.length} found`, icon: <Target className="w-5 h-5" />, color: missedSavings > 0 ? T.terracotta : '#999' },
-    { label: 'Total Potential', value: `₹${(totalOpp / 1000).toFixed(0)}K`, sub: 'all savings combined', icon: <Sparkles className="w-5 h-5" />, color: T.gold },
+    { label: 'Old Regime Tax', value: `₹${(data.old_regime.total_tax / 1000).toFixed(0)}K`, n: data.old_regime.total_tax / 1000, sub: `${data.old_regime.effective_rate}% effective`, icon: <FileText className="w-5 h-5" />, color: T.copper, highlight: data.recommended_regime === 'old' },
+    { label: 'New Regime Tax', value: `₹${(data.new_regime.total_tax / 1000).toFixed(0)}K`, n: data.new_regime.total_tax / 1000, sub: `${data.new_regime.effective_rate}% effective`, icon: <FileText className="w-5 h-5" />, color: T.sage, highlight: data.recommended_regime === 'new' },
+    { label: 'Regime Switch', value: data.is_currently_optimal ? '✓ Optimal' : `₹${(savings / 1000).toFixed(0)}K`, sub: data.is_currently_optimal ? 'Already best regime' : `Switch → ${data.recommended_regime}`, icon: <ArrowRight className="w-5 h-5" />, color: savings > 0 ? T.olive : 'var(--c-neutral)' },
+    { label: 'Missed Deductions', value: `₹${(missedSavings / 1000).toFixed(0)}K`, n: missedSavings / 1000, sub: `${data.missed_deductions.length} found`, icon: <Target className="w-5 h-5" />, color: missedSavings > 0 ? T.terracotta : 'var(--c-neutral)' },
+    { label: 'Total Potential', value: `₹${(totalOpp / 1000).toFixed(0)}K`, n: totalOpp / 1000, sub: 'all savings combined', icon: <Sparkles className="w-5 h-5" />, color: T.gold },
   ];
 
   return (
@@ -346,18 +326,18 @@ function TaxHero({ data }: { data: TaxWizardResult }) {
         <motion.div
           key={c.label} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}
           className={`relative overflow-hidden rounded-2xl p-5 bg-card border shadow-sm transition-all group hover:shadow-md
-            ${c.highlight ? 'border-[#6B7F3A]/50 ring-1 ring-[#6B7F3A]/20' : 'border-border/60'}`}
+            ${c.highlight ? 'border-success/50 ring-1 ring-success/20' : 'border-border/60'}`}
         >
           <div className="absolute top-0 right-0 w-20 h-20 rounded-bl-full opacity-10 group-hover:opacity-20 transition"
             style={{ backgroundColor: c.color }} />
-          <div className="inline-flex p-2 rounded-lg mb-3" style={{ backgroundColor: c.color + '15', color: c.color }}>
+          <div className="inline-flex p-2 rounded-lg mb-3" style={{ backgroundColor: `color-mix(in srgb, ${c.color} 8%, transparent)`, color: c.color }}>
             {c.icon}
           </div>
-          <p className="text-2xl font-black font-display" style={{ color: c.color }}>{c.value}</p>
+          <p className="text-2xl font-black font-display" style={{ color: c.color }}>{"n" in c && typeof c.n === "number" ? <CountUp value={c.n} format={(v) => `₹${Math.round(v)}K`} delay={0.1} /> : c.value}</p>
           <p className="text-xs text-ink-light font-semibold mt-1.5 uppercase tracking-wider">{c.label}</p>
           <p className="text-[10px] text-ink-light/70 mt-0.5">{c.sub}</p>
           {c.highlight && (
-            <span className="absolute top-3 right-3 text-[9px] px-1.5 py-0.5 rounded-full font-black text-white" style={{ backgroundColor: T.olive }}>✓ BEST</span>
+            <span className="absolute top-3 right-3 text-[9px] px-1.5 py-0.5 rounded-full font-black text-[#171914]" style={{ backgroundColor: T.olive }}>✓ BEST</span>
           )}
         </motion.div>
       ))}
@@ -384,10 +364,10 @@ function TaxTabs({ activeTab, setActiveTab, data }: { activeTab: string; setActi
       {tabs.map((t) => (
         <button key={t.id} onClick={() => setActiveTab(t.id)}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap
-            ${activeTab === t.id ? 'bg-foreground text-background shadow-md' : 'text-ink-light hover:text-ink hover:bg-muted/50'}`}>
+            ${activeTab === t.id ? 'bg-primary text-primary-foreground' : 'text-ink-light hover:text-ink hover:bg-muted/50'}`}>
           {t.icon}
           {t.label}
-          {(t as any).badge ? <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-[#c2703e] text-white font-bold">{(t as any).badge}</span> : null}
+          {(t as any).badge ? <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-primary text-[#171914] font-bold">{(t as any).badge}</span> : null}
         </button>
       ))}
     </div>
@@ -410,10 +390,10 @@ function RegimeCompare({ data }: { data: TaxWizardResult }) {
         return (
           <div key={r.regime}
             className={`bg-card border-2 rounded-2xl p-6 shadow-sm transition-all
-              ${isBest ? 'border-[#6B7F3A] shadow-md' : 'border-border/60'}`}>
+              ${isBest ? 'border-success shadow-md' : 'border-border/60'}`}>
             {isBest && (
               <div className="flex items-center gap-2 mb-4">
-                <span className="px-2.5 py-1 text-xs font-black rounded-full text-white" style={{ backgroundColor: T.olive }}>✓ RECOMMENDED</span>
+                <span className="px-2.5 py-1 text-xs font-black rounded-full text-[#171914]" style={{ backgroundColor: T.olive }}>✓ RECOMMENDED</span>
                 <span className="text-xs font-bold" style={{ color: T.olive }}>Save ₹{(data.annual_savings / 1000).toFixed(0)}K/year</span>
               </div>
             )}
@@ -440,7 +420,7 @@ function RegimeCompare({ data }: { data: TaxWizardResult }) {
             </div>
 
             {/* Tax Summary */}
-            <div className="bg-[#F9F7EF] rounded-xl p-4 space-y-2 text-sm border border-border/30">
+            <div className="bg-secondary rounded-xl p-4 space-y-2 text-sm border border-border/30">
               <div className="flex justify-between"><span className="text-ink-light font-medium">Base Tax</span><span className="font-bold">₹{(r.base_tax / 1000).toFixed(1)}K</span></div>
               {r.rebate_87a > 0 && <div className="flex justify-between" style={{ color: T.olive }}><span>Rebate 87A</span><span className="font-bold">-₹{(r.rebate_87a / 1000).toFixed(1)}K</span></div>}
               {r.surcharge > 0 && <div className="flex justify-between"><span className="text-ink-light">Surcharge</span><span className="font-bold">₹{(r.surcharge / 1000).toFixed(1)}K</span></div>}
@@ -464,7 +444,7 @@ function RegimeCompare({ data }: { data: TaxWizardResult }) {
                 {r.deduction_breakdown.map((d, i) => (
                   <div key={i} className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold border border-border/50" style={{ color: T.gold, backgroundColor: T.gold + '10' }}>{d.section}</span>
+                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold border border-border/50" style={{ color: T.gold, backgroundColor: `color-mix(in srgb, ${T.gold} 6%, transparent)` }}>{d.section}</span>
                       <span className="text-ink-light truncate max-w-[160px]">{d.description}</span>
                     </div>
                     <span className="font-bold text-ink">₹{(d.amount / 1000).toFixed(0)}K</span>
@@ -489,7 +469,7 @@ function MissedDeductions({ data }: { data: TaxWizardResult }) {
 
   if (missed.length === 0) {
     return (
-      <div className="bg-[#6B7F3A]/10 border border-[#6B7F3A]/20 rounded-2xl p-12 text-center">
+      <div className="bg-success/10 border border-success/20 rounded-2xl p-12 text-center">
         <CheckCircle2 className="w-12 h-12 mx-auto mb-3" style={{ color: T.olive }} />
         <h3 className="text-xl font-bold" style={{ color: T.olive }}>All Deductions Claimed!</h3>
         <p className="text-sm text-ink-light mt-2">You're utilizing all available tax-saving sections.</p>
@@ -504,7 +484,7 @@ function MissedDeductions({ data }: { data: TaxWizardResult }) {
           <Target className="w-5 h-5" style={{ color: T.terracotta }} />
           {missed.length} Missed Deductions Found
         </h3>
-        <div className="bg-[#c2703e]/10 border border-[#c2703e]/20 rounded-lg px-3 py-1.5">
+        <div className="bg-primary/10 border border-primary/20 rounded-lg px-3 py-1.5">
           <p className="text-sm font-black" style={{ color: T.terracotta }}>
             Total Saving: ₹{(data.total_potential_saving / 1000).toFixed(0)}K/year
           </p>
@@ -517,7 +497,7 @@ function MissedDeductions({ data }: { data: TaxWizardResult }) {
             className="bg-card border border-border/60 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all">
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <span className="px-2 py-1 rounded-lg text-xs font-bold border" style={{ color: T.gold, backgroundColor: T.gold + '15', borderColor: T.gold + '30' }}>{m.section}</span>
+                <span className="px-2 py-1 rounded-lg text-xs font-bold border" style={{ color: T.gold, backgroundColor: `color-mix(in srgb, ${T.gold} 8%, transparent)`, borderColor: `color-mix(in srgb, ${T.gold} 19%, transparent)` }}>{m.section}</span>
                 <div>
                   <p className="font-bold text-sm text-ink">{m.name}</p>
                   <p className="text-[10px] text-ink-light font-medium">
@@ -550,7 +530,7 @@ function MissedDeductions({ data }: { data: TaxWizardResult }) {
             {/* Suggestions */}
             <div className="space-y-1.5">
               {m.suggestions.map((s, j) => (
-                <div key={j} className="flex items-start gap-2 text-xs text-ink bg-[#F9F7EF] rounded-lg p-2.5 font-medium border border-border/30">
+                <div key={j} className="flex items-start gap-2 text-xs text-ink bg-secondary rounded-lg p-2.5 font-medium border border-border/30">
                   <span className="flex-shrink-0">💡</span>
                   <span>{s}</span>
                 </div>
@@ -571,7 +551,7 @@ function MissedDeductions({ data }: { data: TaxWizardResult }) {
 function InvestmentRecs({ data }: { data: TaxWizardResult }) {
   const recs = data.investment_recommendations;
   const riskColors = { low: T.olive, medium: T.gold, high: T.sienna };
-  const riskBg = { low: '#6B7F3A', medium: '#B8860B', high: '#A0522D' };
+  const riskBg = { low: 'var(--c-sage)', medium: 'var(--c-accent)', high: 'var(--c-accent)' };
 
   return (
     <div className="space-y-5">
@@ -583,17 +563,17 @@ function InvestmentRecs({ data }: { data: TaxWizardResult }) {
       <div className="space-y-4">
         {recs.map((r, i) => (
           <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}
-            className="bg-card border rounded-2xl p-6 shadow-sm" style={{ borderColor: riskBg[r.risk] + '30' }}>
+            className="bg-card border rounded-2xl p-6 shadow-sm" style={{ borderColor: `color-mix(in srgb, ${riskBg[r.risk]} 19%, transparent)` }}>
             <div className="flex items-start justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center text-lg font-black text-white" style={{ backgroundColor: T.copper }}>
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center text-lg font-black text-[#171914]" style={{ backgroundColor: T.copper }}>
                   #{r.rank}
                 </div>
                 <div>
                   <h4 className="font-bold text-ink">{r.instrument}</h4>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold border" style={{ color: T.gold, borderColor: T.gold + '30', backgroundColor: T.gold + '10' }}>{r.section}</span>
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold text-white" style={{ backgroundColor: riskBg[r.risk] }}>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold border" style={{ color: T.gold, borderColor: `color-mix(in srgb, ${T.gold} 19%, transparent)`, backgroundColor: `color-mix(in srgb, ${T.gold} 6%, transparent)` }}>{r.section}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold text-[#171914]" style={{ backgroundColor: riskBg[r.risk] }}>
                       {r.risk.toUpperCase()} RISK
                     </span>
                   </div>
@@ -614,14 +594,14 @@ function InvestmentRecs({ data }: { data: TaxWizardResult }) {
                 { label: 'Lock-in', value: r.lock_in },
                 { label: 'Liquidity', value: r.liquidity },
               ].map((item, j) => (
-                <div key={j} className="bg-[#F9F7EF] rounded-lg p-3 text-center border border-border/30">
+                <div key={j} className="bg-secondary rounded-lg p-3 text-center border border-border/30">
                   <p className="text-[10px] text-ink-light font-bold uppercase tracking-wider">{item.label}</p>
                   <p className="text-sm font-bold text-ink mt-1">{item.value}</p>
                 </div>
               ))}
             </div>
 
-            <div className="rounded-lg p-3 text-xs font-bold border" style={{ backgroundColor: T.sage + '10', borderColor: T.sage + '20', color: T.sage }}>
+            <div className="rounded-lg p-3 text-xs font-bold border" style={{ backgroundColor: `color-mix(in srgb, ${T.sage} 6%, transparent)`, borderColor: `color-mix(in srgb, ${T.sage} 12%, transparent)`, color: T.sage }}>
               💡 {r.why}
             </div>
           </motion.div>
@@ -659,7 +639,7 @@ function SalaryBreakdown({ data }: { data: TaxWizardResult }) {
 
         <div className="flex h-10 rounded-xl overflow-hidden mb-6 shadow-inner">
           {components.map((c, i) => (
-            <div key={i} className="flex items-center justify-center text-[9px] font-bold text-white"
+            <div key={i} className="flex items-center justify-center text-[9px] font-bold text-[#171914]"
               style={{ width: `${c.pct}%`, backgroundColor: c.color }}>
               {c.pct > 10 && `${c.pct.toFixed(0)}%`}
             </div>
@@ -776,7 +756,7 @@ function MonthlyView({ data }: { data: TaxWizardResult }) {
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="bg-[#F9F7EF] text-ink-light font-bold uppercase tracking-wider">
+            <tr className="bg-secondary text-ink-light font-bold uppercase tracking-wider">
               <th className="px-4 py-3 text-left">Month</th>
               <th className="px-4 py-3 text-right">Gross</th>
               <th className="px-4 py-3 text-right">EPF + PT</th>
@@ -813,20 +793,6 @@ function MonthlyView({ data }: { data: TaxWizardResult }) {
 // SKELETON
 // ═══════════════════════════════════════════════
 
-function TaxLoadingSkeleton() {
-  return (
-    <div className="min-h-screen bg-background p-8">
-      <div className="max-w-[1200px] mx-auto space-y-6">
-        <div className="h-10 w-48 bg-muted/50 rounded-lg animate-pulse" />
-        <div className="h-28 bg-muted/50 rounded-2xl animate-pulse" />
-        <div className="grid grid-cols-5 gap-4">
-          {[...Array(5)].map((_, i) => <div key={i} className="h-32 bg-muted/50 rounded-2xl animate-pulse" />)}
-        </div>
-        <div className="h-96 bg-muted/50 rounded-2xl animate-pulse" />
-      </div>
-    </div>
-  );
-}
 
 
 // ═══════════════════════════════════════════════
@@ -930,8 +896,8 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
       <div className="bg-card border border-border/50 rounded-2xl p-6 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-[#B8860B]/10 rounded-xl">
-              <Sparkles className="w-5 h-5 text-[#B8860B]" />
+            <div className="p-2 bg-primary/10 rounded-xl">
+              <Sparkles className="w-5 h-5 text-accent-text" />
             </div>
             <div>
               <h3 className="text-base font-bold font-display text-ink">AI Regime Analysis</h3>
@@ -942,7 +908,7 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
             <button
               onClick={loadRegimeExplanation}
               disabled={loadingRegime}
-              className="flex items-center gap-2 px-4 py-2 bg-[#B8860B] text-white rounded-xl text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-[#171914] rounded-xl text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               {loadingRegime ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
               {loadingRegime ? 'Analyzing...' : 'Explain with AI'}
@@ -951,7 +917,7 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
         </div>
         {regimeExplanation && (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-            className="bg-[#B8860B]/5 border border-[#B8860B]/20 rounded-xl p-4 text-sm text-ink leading-relaxed whitespace-pre-line">
+            className="bg-primary/5 border border-primary/20 rounded-xl p-4 text-sm text-ink leading-relaxed whitespace-pre-line">
             {regimeExplanation}
           </motion.div>
         )}
@@ -960,8 +926,8 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
       {/* Chat Box */}
       <div className="bg-card border border-border/50 rounded-2xl shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-border/50 flex items-center gap-3">
-          <div className="p-2 bg-[#6B7F3A]/10 rounded-xl">
-            <MessageCircle className="w-5 h-5 text-[#6B7F3A]" />
+          <div className="p-2 bg-success/10 rounded-xl">
+            <MessageCircle className="w-5 h-5 text-success" />
           </div>
           <div>
             <h3 className="text-base font-bold font-display text-ink">Ask Tax Questions</h3>
@@ -973,13 +939,13 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
         <div className="h-[380px] overflow-y-auto p-6 space-y-4">
           {messages.map((msg) => (
             <div key={msg.id} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${msg.role === 'user' ? 'bg-[#8B6F47]/10' : 'bg-[#6B7F3A]/10'}`}>
-                {msg.role === 'user' ? <User className="w-4 h-4 text-[#8B6F47]" /> : <Bot className="w-4 h-4 text-[#6B7F3A]" />}
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${msg.role === 'user' ? 'bg-primary/10' : 'bg-success/10'}`}>
+                {msg.role === 'user' ? <User className="w-4 h-4 text-accent-text" /> : <Bot className="w-4 h-4 text-success" />}
               </div>
               <div className={`max-w-[80%] ${msg.role === 'user' ? 'text-right' : ''}`}>
                 <div className={`inline-block px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${
                   msg.role === 'user'
-                    ? 'bg-[#8B6F47] text-white rounded-br-md'
+                    ? 'bg-primary text-[#171914] rounded-br-md'
                     : 'bg-muted/60 text-ink rounded-bl-md'
                 }`}>
                   {msg.content}
@@ -994,12 +960,12 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
           ))}
           {isLoading && (
             <div className="flex gap-3">
-              <div className="w-8 h-8 rounded-full bg-[#6B7F3A]/10 flex items-center justify-center">
-                <Bot className="w-4 h-4 text-[#6B7F3A]" />
+              <div className="w-8 h-8 rounded-full bg-success/10 flex items-center justify-center">
+                <Bot className="w-4 h-4 text-success" />
               </div>
               <div className="bg-muted/60 rounded-2xl rounded-bl-md px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#6B7F3A]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-success" />
                   <span className="text-sm text-ink-light">Thinking...</span>
                 </div>
               </div>
@@ -1026,13 +992,13 @@ function AIChatPanel({ data }: { data: TaxWizardResult }) {
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
             placeholder="Ask anything about your taxes..."
-            className="flex-1 px-4 py-3 rounded-xl border border-border bg-background text-ink text-sm focus:outline-none focus:ring-2 focus:ring-[#6B7F3A]/40 focus:border-[#6B7F3A] transition-all"
+            className="flex-1 px-4 py-3 rounded-xl border border-border bg-background text-ink text-sm focus:outline-none focus:ring-2 focus:ring-success/40 focus:border-success transition-all"
           />
           <button
             onClick={sendMessage}
             disabled={!input.trim() || isLoading}
-            className="px-4 py-3 rounded-xl text-white font-bold transition-all disabled:opacity-40"
-            style={{ backgroundColor: '#6B7F3A' }}
+            className="px-4 py-3 rounded-xl text-[#171914] font-bold transition-all disabled:opacity-40"
+            style={{ backgroundColor: 'var(--c-sage)' }}
           >
             <Send className="w-5 h-5" />
           </button>

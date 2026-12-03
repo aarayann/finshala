@@ -64,7 +64,6 @@ export interface HealthScoreResult {
     percentile: number;
     better_than_pct: number;
   };
-  score_history_placeholder: Array<{ month: string; score: number }>;
   meta: {
     current_age: number;
     monthly_income: number;
@@ -230,7 +229,6 @@ export class HealthScoreEngine {
       dimension_list: dimensionList,
       top_actions: allRecs.slice(0, 6),
       peer_comparison: { your_score: overallScore, average_score: 512, percentile, better_than_pct: percentile },
-      score_history_placeholder: this.generateScoreHistory(overallScore),
       meta: {
         current_age: this.age,
         monthly_income: Math.round(this.monthlyIncome),
@@ -674,17 +672,7 @@ export class HealthScoreEngine {
     return Math.round(tax * 1.04);
   }
 
-  private generateScoreHistory(current: number): Array<{ month: string; score: number }> {
-    const now = new Date();
-    return Array.from({ length: 6 }, (_, i) => {
-      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1);
-      const scoreDiff = (5 - i) * 12;
-      return {
-        month: d.toLocaleString('default', { month: 'short', year: '2-digit' }),
-        score: Math.max(Math.min(current - scoreDiff, 900), 100),
-      };
-    });
-  }
+
 }
 
 

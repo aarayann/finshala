@@ -1,3 +1,4 @@
+import { apiJson } from "@/lib/api";
 // ═══════════════════════════════════════════════════════════════
 // FINSHALA AI — Hugging Face LLM Service
 // Routes financial tasks to the best-suited models
@@ -21,13 +22,7 @@ const MODELS = {
 } as const;
 
 // Fallback chain — if primary model is down/slow, try these
-const FALLBACK_MODELS: Record<string, string[]> = {
-  [MODELS.TAX_MATH]: ['Qwen/Qwen2.5-7B-Instruct', 'mistralai/Mixtral-8x22B-Instruct-v0.1'],
-  [MODELS.ADVICE]: ['Qwen/Qwen2.5-72B-Instruct', 'Qwen/Qwen2.5-7B-Instruct'],
-  [MODELS.PARSER]: ['Qwen/Qwen2.5-72B-Instruct'],
-  [MODELS.REPORT]: ['Qwen/Qwen2.5-72B-Instruct', 'mistralai/Mixtral-8x22B-Instruct-v0.1'],
-  [MODELS.PLANNER]: ['mistralai/Mixtral-8x22B-Instruct-v0.1', 'Qwen/Qwen2.5-72B-Instruct'],
-};
+
 
 // ═══════════════════════════════════════════════════════════════
 // SYSTEM PROMPTS
@@ -113,94 +108,12 @@ export interface AIAdviceCard {
 // CORE API CLIENT
 // ═══════════════════════════════════════════════════════════════
 
-class HFClient {
-  private apiKey: string;
-  private baseUrl = 'https://router.huggingface.co/novita/v3/openai';
-
-  constructor() {
-    this.apiKey = import.meta.env.VITE_HF_API_KEY || '';
-    if (!this.apiKey) {
-      console.warn('[FinshalaAI] No HF API key found — AI features will use mock responses');
-    }
-  }
-
-  async chat(
-    model: string,
-    messages: AIMessage[],
-    options: { maxTokens?: number; temperature?: number; timeout?: number } = {},
-  ): Promise<{ text: string; tokens?: number }> {
-    const { maxTokens = 1024, temperature = 0.7, timeout = 30000 } = options;
-
-    if (!this.apiKey) {
-      return { text: this.getMockResponse(messages), tokens: 0 };
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-
-    try {
-      const res = await fetch(`${this.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          messages,
-          max_tokens: maxTokens,
-          temperature,
-          stream: false,
-        }),
-        signal: controller.signal,
-      });
-
-      clearTimeout(timer);
-
-      if (!res.ok) {
-        const errText = await res.text().catch(() => 'Unknown error');
-        throw new Error(`HF API ${res.status}: ${errText}`);
-      }
-
-      const data = await res.json();
-      const choice = data.choices?.[0];
-      return {
-        text: choice?.message?.content?.trim() || '',
-        tokens: data.usage?.total_tokens,
-      };
-    } catch (err: any) {
-      clearTimeout(timer);
-      if (err.name === 'AbortError') throw new Error('Request timed out');
-      throw err;
-    }
-  }
-
-  private getMockResponse(messages: AIMessage[]): string {
-    const lastMsg = messages[messages.length - 1]?.content || '';
-    if (lastMsg.includes('tax') || lastMsg.includes('Tax')) {
-      return 'Based on your income of ₹18L, the **Old Regime** saves you ₹44K more annually. Key reasons:\n1. Your 80C investments (₹1.1L) + HRA exemption give significant deductions\n2. New regime only offers ₹75K standard deduction\n\n**Action**: Invest ₹40K more in ELSS to max out 80C, saving an additional ₹12.5K in tax.';
-    }
-    if (lastMsg.includes('health') || lastMsg.includes('score')) {
-      return '🎯 **Your Score: 546/900 (Fair)**\n\nTop 3 actions to improve:\n1. **🚨 Get Term Insurance** — ₹1Cr cover costs just ₹8K/yr. Your family has zero protection.\n2. **💊 Add Critical Illness Cover** — ₹25L cover for ₹4K/yr. Cancer treatment costs ₹15-30L.\n3. **📈 Fill 80C Gap** — Invest ₹40K in ELSS to save ₹12.5K in tax while building wealth.';
-    }
-    if (lastMsg.includes('FIRE') || lastMsg.includes('retire')) {
-      return '## Your FIRE Roadmap (Regular FIRE — ₹3.7Cr by Age 44)\n\n**Year 1-3 (Now → Age 35)**: Build emergency fund to ₹5.9L, start ₹1.1L/mo SIP\n**Year 4-6 (Age 35-38)**: Cross ₹1Cr net worth milestone, step up SIP 10% annually\n**Year 7-9 (Age 38-41)**: Hit Coast FIRE — even if you stop saving, you\'ll retire by 60\n**Year 10-12 (Age 41-44)**: 🔥 Regular FIRE achieved! Portfolio: ₹3.7Cr\n\n**Key Risk**: Your savings rate needs to be 83% — this is a stretch. Consider Lean FIRE (₹1.4Cr by 38) as a safer target.';
-    }
-    return 'I can help you with tax optimization, investment advice, insurance planning, and FIRE calculations. What would you like to know?';
-  }
-}
-
-
 // ═══════════════════════════════════════════════════════════════
 // FINSHALA AI — PUBLIC API
 // ═══════════════════════════════════════════════════════════════
 
 export class FinshalaAI {
-  private client: HFClient;
 
-  constructor() {
-    this.client = new HFClient();
-  }
 
   // ────────── TAX Q&A ──────────
 
@@ -412,45 +325,29 @@ Be specific about which deductions make the difference.`,
   // INTERNAL — CALL WITH FALLBACK
   // ═══════════════════════════════════════════════════════════════
 
+  /**
+   * All model calls go through the Finshala API (Groq on the server, key never in the browser).
+   * There is no canned fallback: failures throw so the UI can show the real error.
+   */
   private async callWithFallback(
     primaryModel: string,
     messages: AIMessage[],
     options: { maxTokens?: number; temperature?: number },
     startTime: number,
   ): Promise<AIResponse> {
-    const models = [primaryModel, ...(FALLBACK_MODELS[primaryModel] || [])];
-
-    for (let i = 0; i < models.length; i++) {
-      try {
-        const result = await this.client.chat(models[i], messages, {
-          ...options,
-          timeout: i === 0 ? 30000 : 20000, // Shorter timeout for fallbacks
-        });
-
-        return {
-          text: result.text,
-          model_used: models[i],
-          tokens_used: result.tokens,
-          latency_ms: Date.now() - startTime,
-          fallback_used: i > 0,
-        };
-      } catch (err: any) {
-        console.warn(`[FinshalaAI] Model ${models[i]} failed: ${err.message}. ${i < models.length - 1 ? 'Trying fallback...' : 'All models failed.'}`);
-        if (i === models.length - 1) {
-          // All models failed — return mock response
-          const mockResult = await this.client.chat('mock', messages, options);
-          return {
-            text: mockResult.text,
-            model_used: 'mock-fallback',
-            latency_ms: Date.now() - startTime,
-            fallback_used: true,
-          };
-        }
-      }
-    }
-
-    // Should never reach here, but TypeScript needs it
-    return { text: '', model_used: 'none', latency_ms: 0, fallback_used: true };
+    const fast = primaryModel === MODELS.PARSER;
+    const data = await apiJson<{ text: string; model: string }>("/api/ai/chat", {
+      messages,
+      max_tokens: options.maxTokens,
+      temperature: options.temperature,
+      fast,
+    });
+    return {
+      text: data.text,
+      model_used: data.model,
+      latency_ms: Date.now() - startTime,
+      fallback_used: false,
+    };
   }
 }
 

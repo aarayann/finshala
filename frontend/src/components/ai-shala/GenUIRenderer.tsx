@@ -50,7 +50,7 @@ export const GenUIRenderer: React.FC<{ schema: GenUISchema }> = ({ schema }) => 
     <div className="space-y-6">
       {/* GenUI header */}
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex items-center gap-2 mb-2">
-        <div className="w-2 h-2 rounded-full bg-emerald-500" />
+        <div className="w-2 h-2 rounded-full bg-success" />
         <span className="text-xs font-body tracking-[0.2em] uppercase text-muted-foreground">
           Generative UI — {sortedComponents.length} components dynamically assembled
         </span>

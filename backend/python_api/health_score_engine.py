@@ -125,17 +125,6 @@ class HealthScoreEngine:
         priority_order = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
         all_recs.sort(key=lambda a: priority_order.get(a['priority'], 3))
 
-        percentile = 50
-        if overall_score >= 800:
-            percentile = 95 + round((overall_score - 800) / 20)
-        elif overall_score >= 650:
-            percentile = 80 + round((overall_score - 650) / 10)
-        elif overall_score >= 500:
-            percentile = 50 + round((overall_score - 500) / 5)
-        else:
-            percentile = max(5, round(overall_score / 10))
-        percentile = clamp(percentile, 1, 99)
-
         return {
             'generated_at': datetime.utcnow().isoformat() + 'Z',
             'overall_score': overall_score,
@@ -149,11 +138,6 @@ class HealthScoreEngine:
             },
             'dimension_list': dimension_list,
             'top_actions': all_recs[:6],
-            'peer_comparison': {
-                'your_score': overall_score, 'average_score': 512,
-                'percentile': percentile, 'better_than_pct': percentile,
-            },
-            'score_history_placeholder': self._generate_score_history(overall_score),
             'meta': {
                 'current_age': self.age,
                 'monthly_income': round(self.monthly_income),
@@ -615,22 +599,3 @@ class HealthScoreEngine:
         if 1200000 < taxable <= 1275000: tax = min(tax, taxable - 1200000)
         return round(tax * 1.04)
 
-    def _generate_score_history(self, current):
-        import random
-        now = datetime.utcnow()
-        history = []
-        for i in range(6):
-            month_offset = 5 - i
-            m = now.month - month_offset
-            y = now.year
-            while m <= 0:
-                m += 12
-                y -= 1
-            d = datetime(y, m, 1)
-            variation = round((random.random() - 0.6) * 40)
-            score = max(min(current + variation - month_offset * 8, 900), 100)
-            history.append({
-                'month': d.strftime('%b') + " '" + d.strftime('%y'),
-                'score': score,
-            })
-        return history

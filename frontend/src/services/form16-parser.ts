@@ -1,3 +1,4 @@
+import { apiUrl, withAuth } from '@/lib/api';
 // ═══════════════════════════════════════════════
 // FORM 16 PDF PARSER — Browser-Compatible
 // Uses pdfjs-dist (works in Vite/browser)
@@ -22,10 +23,10 @@ export class Form16Parser {
       formData.append('password', password);
     }
 
-    const response = await fetch('http://localhost:5000/api/parse-form16', {
+    const response = await fetch(apiUrl('/api/parse-form16'), await withAuth({
       method: 'POST',
       body: formData,
-    });
+    }));
 
     const data = await response.json();
 

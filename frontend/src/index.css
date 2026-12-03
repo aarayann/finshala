@@ -2,53 +2,135 @@
 @tailwind components;
 @tailwind utilities;
 
-
-
+/*
+ * Finshala design system
+ * Palette, type and component language follow the agreed reference:
+ *   one accent (#f96835) on a dark olive-black paper, warm off-white ink,
+ *   Barlow Condensed display, IBM Plex Sans body, IBM Plex Mono labels,
+ *   square corners, hairline rules.
+ */
 @layer base {
   :root {
-    --background: 38 30% 92%;
-    --foreground: 0 0% 10%;
+    /* Surfaces */
+    --background: 105 8% 10%;        /* #181b17 paper */
+    --foreground: 49 31% 93%;        /* #f3f1e8 ink */
+    --card: 90 11% 14%;              /* #23271f panel */
+    --card-foreground: 49 31% 93%;
+    --popover: 90 11% 14%;
+    --popover-foreground: 49 31% 93%;
+    --secondary: 90 12% 16%;         /* raised panel */
+    --secondary-foreground: 49 31% 93%;
+    --muted: 90 11% 14%;
+    --muted-foreground: 73 9% 69%;   /* #b5b8aa */
 
-    --card: 38 25% 90%;
-    --card-foreground: 0 0% 10%;
+    /* The one accent */
+    --primary: 16 94% 59%;           /* #f96835 */
+    --primary-foreground: 84 11% 9%; /* #171914 text on accent */
+    --accent: 16 94% 59%;
+    --accent-foreground: 84 11% 9%;
+    --accent-text: 16 100% 72%;      /* #ff956f accent used as text */
+    --brand: 16 94% 59%;
+    --brand-strong: 16 94% 59%;
+    --brand-soft: 16 40% 20%;
 
-    --popover: 38 25% 90%;
-    --popover-foreground: 0 0% 10%;
+    /* Status (used sparingly, always with a label) */
+    --success: 90 33% 62%;           /* #9fbf7f sage */
+    --warning: 16 94% 59%;
+    --destructive: 5 100% 65%;       /* #ff5c4d */
+    --destructive-foreground: 84 11% 9%;
 
-    --primary: 0 0% 10%;
-    --primary-foreground: 38 30% 92%;
-
-    --secondary: 38 20% 86%;
-    --secondary-foreground: 0 0% 15%;
-
-    --muted: 38 15% 88%;
-    --muted-foreground: 0 0% 53%;
-
-    --accent: 15 60% 38%;
-    --accent-foreground: 38 30% 92%;
-
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 100%;
-
-    --border: 38 18% 82%;
-    --input: 38 18% 82%;
-    --ring: 0 0% 10%;
+    /* Lines */
+    --border: 82 8% 26%;             /* #44483d */
+    --input: 82 8% 26%;
+    --ring: 16 100% 72%;
 
     --radius: 0px;
+    --gutter: clamp(20px, 4.5vw, 80px);
+    --shadow-surface: none;
 
-    --ink: 0 0% 10%;
-    --ink-light: 0 0% 53%;
-    --parchment: 38 30% 92%;
-    --warm-red: 8 65% 35%;
+    /* Legacy aliases still used by dashboards */
+    --ink: 49 31% 93%;
+    --ink-light: 73 9% 69%;
+    --parchment: 105 8% 10%;
+    --warm-red: 5 100% 65%;
 
-    --sidebar-background: 38 25% 90%;
-    --sidebar-foreground: 0 0% 10%;
-    --sidebar-primary: 0 0% 10%;
-    --sidebar-primary-foreground: 38 30% 92%;
-    --sidebar-accent: 38 20% 86%;
-    --sidebar-accent-foreground: 0 0% 10%;
-    --sidebar-border: 38 18% 82%;
-    --sidebar-ring: 0 0% 10%;
+    /* Inverse band (footer, highlight strips) */
+    --inverse: 49 31% 93%;
+    --inverse-foreground: 84 11% 9%;
+    --inverse-muted: 75 5% 35%;      /* #5b5e54 */
+
+    --sidebar-background: 90 11% 14%;
+    --sidebar-foreground: 49 31% 93%;
+    --sidebar-primary: 16 94% 59%;
+    --sidebar-primary-foreground: 84 11% 9%;
+    --sidebar-accent: 90 12% 16%;
+    --sidebar-accent-foreground: 49 31% 93%;
+    --sidebar-border: 82 8% 26%;
+    --sidebar-ring: 16 100% 72%;
+
+    /* Data colours used by charts and dashboards (dark values = the original palette) */
+    --c-accent: #f96835;
+    --c-sage: #9fbf7f;
+    --c-sand: #d9cfb4;
+    --c-critical: #ff5c4d;
+    --c-neutral: #b5b8aa;
+
+    color-scheme: dark;
+  }
+
+  /* ── Light theme (same system, the reference's light palette) ── */
+  :root[data-theme="light"] {
+    --background: 49 31% 93%;        /* #f3f1e8 paper */
+    --foreground: 84 11% 9%;         /* #171914 ink */
+    --card: 50 22% 89%;              /* #eae8de panel */
+    --card-foreground: 84 11% 9%;
+    --popover: 50 22% 89%;
+    --popover-foreground: 84 11% 9%;
+    --secondary: 49 22% 85%;
+    --secondary-foreground: 84 11% 9%;
+    --muted: 50 22% 89%;
+    --muted-foreground: 78 6% 35%;   /* #5b5e54 */
+
+    --primary: 16 94% 59%;           /* the accent stays #f96835 for fills */
+    --primary-foreground: 84 11% 9%;
+    --accent: 16 94% 59%;
+    --accent-foreground: 84 11% 9%;
+    --accent-text: 15 82% 38%;       /* #b03811: accent as text, AA on paper */
+    --brand-soft: 16 80% 90%;
+
+    --success: 98 41% 34%;           /* darker sage for contrast on paper */
+    --destructive: 7 72% 44%;
+    --destructive-foreground: 49 31% 93%;
+
+    --border: 60 11% 76%;            /* #c9c9bc */
+    --input: 60 10% 69%;
+    --ring: 15 82% 38%;
+
+    --ink: 84 11% 9%;
+    --ink-light: 78 6% 35%;
+    --parchment: 49 31% 93%;
+    --warm-red: 7 72% 44%;
+
+    /* Inverse band flips to dark in light mode */
+    --inverse: 105 8% 10%;
+    --inverse-foreground: 49 31% 93%;
+    --inverse-muted: 73 9% 69%;
+
+    --sidebar-background: 50 22% 89%;
+    --sidebar-foreground: 84 11% 9%;
+    --sidebar-accent: 49 22% 85%;
+    --sidebar-accent-foreground: 84 11% 9%;
+    --sidebar-border: 60 11% 76%;
+    --sidebar-ring: 15 82% 38%;
+
+    /* Darker data colours so text and thin marks pass contrast on paper */
+    --c-accent: #c2410c;
+    --c-sage: #4d7a33;
+    --c-sand: #8a7a4f;
+    --c-critical: #c2321f;
+    --c-neutral: #6b6e63;
+
+    color-scheme: light;
   }
 }
 
@@ -59,239 +141,260 @@
 
   body {
     @apply bg-background text-foreground antialiased overflow-x-hidden;
-    font-family: 'PP Editorial New', Georgia, sans-serif;
-    font-weight: 400;
-    letter-spacing: 0.01em;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    font-family: 'IBM Plex Sans', Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
   }
 
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-family: 'PP Editorial New', Georgia, sans-serif;
-    font-weight: 700;
+  h1, h2 {
+    font-family: 'Barlow Condensed', Impact, sans-serif;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 0.93;
+    text-transform: uppercase;
+  }
+
+  h3, h4, h5, h6 {
+    font-family: 'IBM Plex Sans', Arial, sans-serif;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--accent-text));
+    outline-offset: 5px;
+  }
+
+  /* On the light inverse band the ring uses the dark ink */
+  .band-inverse :focus-visible {
+    outline-color: hsl(var(--inverse-foreground));
+  }
+
+  ::selection {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto !important; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
-  .font-editorial {
-    font-family: 'PP Editorial New', Georgia, sans-serif;
+  /* ── Type roles ─────────────────────────────────────────── */
+  .font-display, .font-editorial {
+    font-family: 'Barlow Condensed', Impact, sans-serif;
   }
-
-  .font-display {
-    font-family: 'PP Editorial New', Georgia, sans-serif;
-  }
-
   .font-body {
-    font-family: 'PP Editorial New', Georgia, sans-serif;
+    font-family: 'IBM Plex Sans', Arial, sans-serif;
+  }
+  .font-mono {
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
   }
 
-  /* Panel system */
-  .panels-container {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    max-width: 1300px;
-    margin: 0 auto;
-    gap: 14px;
+  /* Display headline: h1 scale */
+  .display-1 {
+    font-family: 'Barlow Condensed', Impact, sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.035em;
+    line-height: 0.83;
+    font-size: clamp(56px, 8.8vw, 136px);
   }
 
-  .hero-panel {
-    position: relative;
-    flex: 1;
-    height: 52vh;
-    min-width: 0;
-    cursor: pointer;
-    /* Reduced grayscale from 100% to 30% so colors show through */
-    filter: grayscale(30%) contrast(0.8) brightness(0.9);
-    opacity: 0.35;
-    overflow: hidden;
-    transition:
-      flex 500ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      filter 500ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      opacity 500ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .hero-panel.center-panel {
-    flex: 1.8;
-    opacity: 0.9;
-    filter: grayscale(0%) contrast(1) brightness(1);
-  }
-
-  .panels-container:hover .hero-panel {
-    opacity: 0.15;
-    filter: grayscale(40%) contrast(0.7) brightness(0.85);
-  }
-
-  .panels-container:hover .hero-panel.center-panel {
-    opacity: 0.3;
-    filter: grayscale(20%) contrast(0.8) brightness(0.9);
-  }
-
-  .panels-container .hero-panel:hover {
-    flex: 3.2;
-    opacity: 1;
-    filter: grayscale(0%) contrast(1.05) brightness(1.05);
-  }
-
-  .hero-panel img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: top center;
-    transition: object-position 8s ease-in-out;
-  }
-
-  .panels-container .hero-panel:hover img {
-    object-position: bottom center;
-  }
-
-
-  /* Editorial text */
-  .section-label {
-    @apply text-xs font-body tracking-[0.3em] uppercase;
-    color: hsl(var(--ink-light));
-  }
-
+  /* Section headline: h2 scale */
   .section-title {
-    @apply font-display text-4xl md:text-5xl lg:text-6xl font-normal leading-[1.1];
-    color: hsl(var(--ink));
+    font-family: 'Barlow Condensed', Impact, sans-serif;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: -0.02em;
+    line-height: 0.93;
+    font-size: clamp(44px, 5.5vw, 82px);
+    color: hsl(var(--foreground));
   }
 
-  .section-subtitle {
-    @apply font-editorial text-lg md:text-xl font-light;
-    color: hsl(var(--ink-light));
+  /* The second line of a display headline carries the accent */
+  .accent-text { color: hsl(var(--accent-text)); }
+
+  /* Mono label above a section */
+  .eyebrow {
+    display: block;
+    font: 500 11px/1.5 'IBM Plex Mono', ui-monospace, monospace;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: hsl(var(--foreground));
   }
+
+  /* Small mono metadata (dates, units, statuses) */
+  .meta {
+    font: 400 11px/1.5 'IBM Plex Mono', ui-monospace, monospace;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .lede {
+    font-size: clamp(17px, 1.4vw, 20px);
+    line-height: 1.6;
+    color: hsl(var(--muted-foreground));
+    max-width: 62ch;
+  }
+
+  .wrap {
+    width: 100%;
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+  }
+
+  /* ── Buttons ────────────────────────────────────────────── */
+  .btn-primary, .btn-brand, .btn-secondary {
+    @apply inline-flex items-center justify-center gap-5 border px-[22px] py-[13px] text-sm font-semibold leading-tight cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed;
+    min-height: 52px;
+    transition: background 0.2s, transform 0.2s, color 0.2s;
+  }
+  .btn-primary, .btn-brand {
+    background: hsl(var(--primary));
+    border-color: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+  .btn-primary:hover:not(:disabled), .btn-brand:hover:not(:disabled) {
+    background: #ff8255;
+    transform: translateY(-2px);
+  }
+  .btn-secondary {
+    background: transparent;
+    border-color: hsl(var(--foreground));
+    color: hsl(var(--foreground));
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: hsl(var(--foreground));
+    color: hsl(var(--background));
+    transform: translateY(-2px);
+  }
+  .btn-primary:active, .btn-brand:active, .btn-secondary:active { transform: translateY(0); }
+  .btn-primary svg, .btn-brand svg, .btn-secondary svg { width: 18px; height: 18px; }
+
+  /* Compact size (header and page actions) */
+  .btn-sm {
+    @apply gap-3 px-4 py-2.5 text-xs;
+    min-height: 42px;
+  }
+
+  /* Text link with arrow */
+  .link-arrow, .text-link {
+    @apply inline-flex items-center gap-4 text-sm font-medium text-foreground;
+    min-height: 44px;
+  }
+  .link-arrow:hover, .text-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 5px;
+  }
+
+  /* ── Surfaces ───────────────────────────────────────────── */
+  .surface, .app-frame {
+    @apply bg-card border border-border;
+  }
+  .app-frame { overflow: hidden; }
+
+  /* Card: square panel, lifts 2px on hover when linked */
+  .bento-card {
+    @apply bg-card border border-border p-6;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .bento-card:hover {
+    transform: translateY(-2px);
+    border-color: hsl(var(--muted-foreground));
+  }
+
+  /* Hairline-ruled rows (numbered lists, FAQ) */
+  .rule-rows > * { border-top: 1px solid hsl(var(--border)); }
+  .rule-rows > *:last-child { border-bottom: 1px solid hsl(var(--border)); }
+
+  /* Square numbered marker */
+  .num-box {
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center border border-border text-xs;
+    font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  .num-box[data-active="true"] {
+    background: hsl(var(--primary));
+    border-color: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
+
+  /* Range slider */
+  .range { accent-color: hsl(var(--primary)); height: 44px; cursor: pointer; }
+
+  /* AI Shala agent diagram: hub with five lanes and travelling pulses */
+  .agent-diagram { @apply flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-center; }
+  .agent-hub { @apply shrink-0 border border-border bg-background px-4 py-3 text-sm font-semibold text-center; }
+  .agent-lanes { @apply flex-1 space-y-2 sm:max-w-md; }
+  .agent-lanes li { @apply flex items-center gap-3; }
+  .agent-line { @apply relative flex-1 overflow-hidden; height: 1px; background: hsl(var(--border)); min-width: 2rem; max-width: 12rem; }
+  .agent-pulse {
+    position: absolute; top: -1px; left: -25%; height: 3px; width: 25%;
+    background: linear-gradient(90deg, transparent, hsl(var(--primary)), transparent);
+    animation: agent-pulse 2.8s linear infinite;
+  }
+  .agent-node { @apply w-28 shrink-0 border border-border bg-background px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider; }
+  @keyframes agent-pulse { to { left: 100%; } }
+
+  /* Inverse (light) band, e.g. the footer */
+  .band-inverse {
+    background: hsl(var(--inverse));
+    color: hsl(var(--inverse-foreground));
+  }
+  .band-inverse .meta { color: hsl(var(--inverse-muted)); }
 }
 
-/* Paper grain texture overlay */
-.paper-grain::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  opacity: 0.03;
-  pointer-events: none;
-  z-index: 9999;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-}
-
-/* Smooth scrolling */
 html {
-  scroll-behavior: smooth;
+  scroll-padding-top: 104px;
 }
 
-/* Minimal scrollbar */
-::-webkit-scrollbar {
-  width: 4px;
-}
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: hsl(var(--background)); }
+::-webkit-scrollbar-thumb { background: hsl(var(--border)); }
 
-::-webkit-scrollbar-track {
-  background: hsl(38 30% 92%);
-}
-
-::-webkit-scrollbar-thumb {
-  background: hsl(38 18% 78%);
-}
-
-/* ─── Money Health Score Premium Styles ─────────────────────────────── */
-
-/* Shimmer gradient text */
-@keyframes shimmer {
-  0% {
-    background-position: -200% center;
-  }
-
-  100% {
-    background-position: 200% center;
-  }
-}
-
-.shimmer-text {
-  background: linear-gradient(90deg,
-      hsl(var(--parchment)) 0%,
-      hsl(var(--parchment)) 35%,
-      #10b981 50%,
-      hsl(var(--parchment)) 65%,
-      hsl(var(--parchment)) 100%);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 4s ease-in-out infinite;
-}
-
-/* Pulse glow button */
-@keyframes pulseGlow {
-
-  0%,
-  100% {
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.2), 0 0 20px rgba(16, 185, 129, 0.05);
-  }
-
-  50% {
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.4), 0 0 40px rgba(16, 185, 129, 0.1);
-  }
-}
-
-.assessment-btn {
-  animation: pulseGlow 3s ease-in-out infinite;
-}
-
-/* Dot grid background */
-.dot-grid-bg {
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-/* Glassmorphism card */
-.glassmorphism-card {
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
-  box-shadow:
-    0 4px 30px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-/* Chart grid lines behind score bars */
-.chart-grid-bg {
-  background-image:
-    repeating-linear-gradient(90deg, transparent, transparent calc(20% - 1px), rgba(255, 255, 255, 0.03) calc(20% - 1px), rgba(255, 255, 255, 0.03) 20%),
-    repeating-linear-gradient(0deg, transparent, transparent 59px, rgba(255, 255, 255, 0.02) 59px, rgba(255, 255, 255, 0.02) 60px);
-}
-
-/* Account page card */
+/* Dashboard card (legacy name, same as .surface) */
 .account-card {
-  @apply backdrop-blur-3xl bg-background/30 border border-border/40;
-  box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.05);
+  @apply bg-card border border-border;
 }
 
-/* Hide scrollbar for mobile tabs */
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Smooth colour change while the theme switches (class added for 300ms by the toggle) */
+html.theme-transition, html.theme-transition *, html.theme-transition *::before, html.theme-transition *::after {
+  transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, fill 0.3s ease !important;
 }
 
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+/* Hero backdrop: a faint drafting grid that drifts very slowly (static under reduced motion) */
+.hero-grid {
+  position: absolute;
+  inset: -20% 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, hsl(var(--border) / 0.55) 1px, transparent 1px),
+    linear-gradient(to bottom, hsl(var(--border) / 0.55) 1px, transparent 1px);
+  background-size: 88px 88px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 70% 40%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 60% at 70% 40%, #000 20%, transparent 75%);
+  animation: grid-drift 48s linear infinite;
+}
+@keyframes grid-drift { to { background-position: 88px 88px; } }
+
+/* Accent glow behind the live tool */
+.hero-glow {
+  position: absolute;
+  width: 520px; height: 520px;
+  right: 6%; top: 18%;
+  pointer-events: none;
+  background: radial-gradient(circle, hsl(var(--primary) / 0.16), transparent 65%);
+  filter: blur(10px);
 }
 
-@keyframes moveBackground {
-  from {
-    background-position: 0% 0%;
-  }
-
-  to {
-    background-position: 0% -1000%;
-  }
-}
+.split-line { padding-bottom: 0.04em; }

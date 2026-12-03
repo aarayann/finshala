@@ -52,7 +52,7 @@ const TaxOptimizationCard = (props: Props) => {
           <span className="text-xs font-body tracking-[0.2em] uppercase text-muted-foreground">
             Tax Engine Optimization
           </span>
-          <span className="text-xs px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-body">
+          <span className="text-xs px-2 py-0.5 rounded bg-foreground/10 text-foreground font-body">
             AI Analysis
           </span>
         </div>
@@ -66,11 +66,11 @@ const TaxOptimizationCard = (props: Props) => {
         <div className="flex flex-col gap-3">
           <div
             className={`p-4 rounded-lg border ${
-              isOldBetter ? "border-emerald-400/50 bg-emerald-500/10" : "border-border bg-muted/20"
+              isOldBetter ? "border-success/50 bg-success/10" : "border-border bg-muted/20"
             } relative overflow-hidden`}
           >
             {isOldBetter && (
-              <div className="absolute top-0 right-0 px-2 py-1 bg-emerald-500 text-white text-[10px] uppercase tracking-wider font-bold rounded-bl-lg">
+              <div className="absolute top-0 right-0 px-2 py-1 bg-success text-[#171914] text-[10px] uppercase tracking-wider font-bold rounded-bl-lg">
                 Recommended
               </div>
             )}
@@ -82,11 +82,11 @@ const TaxOptimizationCard = (props: Props) => {
 
           <div
             className={`p-4 rounded-lg border ${
-              !isOldBetter ? "border-emerald-400/50 bg-emerald-500/10" : "border-border bg-muted/20"
+              !isOldBetter ? "border-success/50 bg-success/10" : "border-border bg-muted/20"
             } relative overflow-hidden`}
           >
             {!isOldBetter && (
-              <div className="absolute top-0 right-0 px-2 py-1 bg-emerald-500 text-white text-[10px] uppercase tracking-wider font-bold rounded-bl-lg">
+              <div className="absolute top-0 right-0 px-2 py-1 bg-success text-[#171914] text-[10px] uppercase tracking-wider font-bold rounded-bl-lg">
                 Recommended
               </div>
             )}
@@ -103,13 +103,13 @@ const TaxOptimizationCard = (props: Props) => {
             <h4 className="text-xs font-body uppercase tracking-wider text-muted-foreground mb-1">
               Potential Savings
             </h4>
-            <div className="text-3xl font-display text-emerald-600">
+            <div className="text-3xl font-display text-success">
               {formatINR(potential_savings)}
             </div>
             <p className="text-xs text-muted-foreground mt-1">per year simply by switching regimes</p>
           </div>
 
-          <div className="p-3 bg-blue-50/50 border border-blue-100/50 rounded-lg text-sm text-foreground/80 leading-relaxed font-body">
+          <div className="p-3 bg-foreground/10 border border-foreground/40 rounded-lg text-sm text-foreground/80 leading-relaxed font-body">
             {explanation}
           </div>
         </div>
@@ -123,7 +123,7 @@ const TaxOptimizationCard = (props: Props) => {
             {tax_moves.map((move, i) => (
               <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 border rounded bg-background gap-2">
                 <div className="flex items-center gap-2">
-                  <AlertCircle size={14} className="text-amber-500 flex-shrink-0" />
+                  <AlertCircle size={14} className="text-accent-text flex-shrink-0" />
                   <div>
                     <span className="text-sm font-medium pr-2">{move.section}</span>
                     <span className="text-xs text-muted-foreground hidden sm:inline">
@@ -133,7 +133,7 @@ const TaxOptimizationCard = (props: Props) => {
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-foreground/70">{move.action}</span>
-                  <span className="text-xs font-bold text-emerald-600 py-1 px-2 bg-emerald-50 rounded whitespace-nowrap">
+                  <span className="text-xs font-bold text-success py-1 px-2 bg-success/10 rounded whitespace-nowrap">
                     Save {formatINR(move.potential_saving)}
                   </span>
                 </div>

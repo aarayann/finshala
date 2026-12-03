@@ -1,12 +1,12 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
+import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface AuthContextType {
   session: Session | null;
   user: User | null;
   loading: boolean;
-  signUp: (email: string, password: string, metadata?: Record<string, unknown>) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, metadata?: Record<string, unknown>) => Promise<{ error: Error | null; needsConfirmation?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
@@ -19,6 +19,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      setLoading(false);
+      return;
+    }
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
       setUser(session?.user ?? null);
@@ -34,41 +38,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => subscription.unsubscribe();
   }, []);
 
+  const notConfigured = () => ({ error: new Error("Accounts aren't available right now. You can still use every tool, and your profile is saved in this browser.") });
+
+  // Standard client-side signup. Works with the public anon key; never use a service_role key in the browser.
   const signUp = async (email: string, password: string, metadata?: Record<string, unknown>) => {
+    if (!isSupabaseConfigured) return notConfigured();
     try {
-      // Use admin API to create user with auto-confirm (since we have service_role key)
-      const { data, error: createError } = await supabase.auth.admin.createUser({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
-        email_confirm: true,
-        user_metadata: metadata || {},
+        options: { data: metadata || {} },
       });
-
-      if (createError) {
-        return { error: new Error(createError.message) };
-      }
-
-      if (!data.user) {
-        return { error: new Error("Failed to create user") };
-      }
-
-      // Auto sign-in after creating the user
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-
-      if (signInError) {
-        return { error: new Error(signInError.message) };
-      }
-
-      return { error: null };
+      if (error) return { error: new Error(error.message) };
+      // When email confirmation is enabled, Supabase returns a user without a session
+      return { error: null, needsConfirmation: !data.session };
     } catch (err) {
       return { error: err instanceof Error ? err : new Error("Signup failed") };
     }
   };
 
   const signIn = async (email: string, password: string) => {
+    if (!isSupabaseConfigured) return notConfigured();
     try {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
@@ -81,6 +71,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signOut = async () => {
+    if (!isSupabaseConfigured) return;
     await supabase.auth.signOut();
   };
 

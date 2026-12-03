@@ -5,6 +5,10 @@ export default {
   content: ["./pages/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   prefix: "",
   theme: {
+    borderRadius: {
+      none: "0px", sm: "0px", DEFAULT: "0px", md: "0px", lg: "0px",
+      xl: "0px", "2xl": "0px", "3xl": "0px", full: "9999px",
+    },
     container: {
       center: true,
       padding: "2rem",
@@ -14,11 +18,12 @@ export default {
     },
     extend: {
       fontFamily: {
-        display: ['"PP Editorial New"', 'Georgia', 'sans-serif'],
-        editorial: ['"PP Editorial New"', 'Georgia', 'sans-serif'],
-        body: ['"PP Editorial New"', 'Georgia', 'sans-serif'],
-        serif: ['"PP Editorial New"', 'Georgia', 'sans-serif'],
-        sans: ['"PP Editorial New"', 'Georgia', 'sans-serif'],
+        display: ['"Barlow Condensed"', 'Impact', 'sans-serif'],
+        editorial: ['"Barlow Condensed"', 'Impact', 'sans-serif'],
+        serif: ['"Barlow Condensed"', 'Impact', 'sans-serif'],
+        body: ['"IBM Plex Sans"', 'Arial', 'sans-serif'],
+        sans: ['"IBM Plex Sans"', 'Arial', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -59,6 +64,16 @@ export default {
           light: "hsl(var(--ink-light))",
         },
         parchment: "hsl(var(--parchment))",
+        brand: {
+          DEFAULT: "hsl(var(--brand))",
+          strong: "hsl(var(--brand-strong))",
+          soft: "hsl(var(--brand-soft))",
+        },
+        success: "hsl(var(--success))",
+        "accent-text": "hsl(var(--accent-text))",
+        sand: "var(--c-sand)",
+        inverse: { DEFAULT: "hsl(var(--inverse))", foreground: "hsl(var(--inverse-foreground))" },
+        warning: "hsl(var(--warning))",
         "warm-red": "hsl(var(--warm-red))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
@@ -71,11 +86,7 @@ export default {
           ring: "hsl(var(--sidebar-ring))",
         },
       },
-      borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-      },
+
       keyframes: {
         "accordion-down": {
           from: { height: "0" },

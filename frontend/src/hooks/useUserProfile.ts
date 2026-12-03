@@ -3,8 +3,8 @@
 // Stores onboarding data, syncs to Supabase user_metadata
 // ═══════════════════════════════════════════════
 
-import { useState, useCallback, useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
+import { useSyncExternalStore } from 'react';
+import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 
 const STORAGE_KEY = 'finshala_user_profile';
 
@@ -73,112 +73,112 @@ export interface UserProfile {
   profile_completed_at?: string;
 }
 
-export function useUserProfile() {
-  const [profile, setProfileState] = useState<UserProfile | null>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
+// ── Shared profile store ──
+// The signed-in user's financial profile. Supabase (`user_profiles`, RLS: own row only)
+// is the source of truth; localStorage is just a per-user cache for instant paint.
+// Signed out there is no profile at all.
+
+interface ProfileState { profile: UserProfile | null; checking: boolean; userId: string | null }
+
+const cacheKey = (uid: string) => `${STORAGE_KEY}:${uid}`;
+
+function readCache(uid: string): UserProfile | null {
+  try {
+    const raw = localStorage.getItem(cacheKey(uid));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(uid: string, profile: UserProfile | null) {
+  try {
+    if (profile) localStorage.setItem(cacheKey(uid), JSON.stringify(profile));
+    else localStorage.removeItem(cacheKey(uid));
+  } catch { /* storage unavailable */ }
+}
+
+// Legacy device-wide key from before accounts existed: never read again.
+try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+
+let state: ProfileState = { profile: null, checking: isSupabaseConfigured, userId: null };
+const listeners = new Set<() => void>();
+function setState(next: Partial<ProfileState>) {
+  state = { ...state, ...next };
+  listeners.forEach((l) => l());
+}
+
+let loadSeq = 0;
+async function loadFor(uid: string | null) {
+  const seq = ++loadSeq;
+  if (!uid) {
+    setState({ userId: null, profile: null, checking: false });
+    return;
+  }
+  // Paint from this user's cache, then confirm with the database
+  setState({ userId: uid, profile: readCache(uid), checking: true });
+  try {
+    const { data, error } = await supabase.from('user_profiles').select('profile').eq('user_id', uid).maybeSingle();
+    if (seq !== loadSeq) return;
+    if (error) throw error;
+    const remote = (data?.profile as UserProfile | undefined) ?? null;
+    const profile = remote?.profile_completed_at ? remote : null;
+    writeCache(uid, profile);
+    setState({ profile, checking: false });
+  } catch (err) {
+    console.warn('[profile] Could not load from Supabase; using cached copy', err);
+    if (seq === loadSeq) setState({ checking: false });
+  }
+}
+
+if (isSupabaseConfigured) {
+  supabase.auth.getSession().then(({ data }) => loadFor(data.session?.user.id ?? null));
+  supabase.auth.onAuthStateChange((event, session) => {
+    const uid = session?.user.id ?? null;
+    if (event === 'SIGNED_OUT') {
+      if (state.userId) writeCache(state.userId, null);
+      loadFor(null);
+    } else if (uid !== state.userId) {
+      loadFor(uid);
     }
   });
+} else {
+  state = { profile: null, checking: false, userId: null };
+}
 
-  // On mount, try to load from Supabase if localStorage is empty
-  useEffect(() => {
-    const loadFromSupabase = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+};
+const getSnapshot = () => state;
 
-        // Try dedicated user_profiles table first
-        const { data, error } = await supabase
-          .from('user_profiles')
-          .select('profile')
-          .eq('user_id', user.id)
-          .single();
+/** Save the profile to the user's Supabase row. Throws if not signed in or the write fails. */
+export async function saveProfile(data: Omit<UserProfile, 'profile_completed_at'>) {
+  const uid = state.userId;
+  if (!uid) throw new Error('Please log in to save your profile.');
+  const full: UserProfile = { ...data, profile_completed_at: new Date().toISOString() };
+  const { error } = await supabase
+    .from('user_profiles')
+    .upsert({ user_id: uid, profile: full }, { onConflict: 'user_id' });
+  if (error) throw new Error(`Couldn't save your profile: ${error.message}`);
+  writeCache(uid, full);
+  setState({ profile: full, checking: false });
+}
 
-        if (!error && data?.profile) {
-          const sbProfile = data.profile as UserProfile;
-          if (sbProfile.profile_completed_at) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(sbProfile));
-            setProfileState(sbProfile);
-            return;
-          }
-        }
+/** Delete the user's financial profile everywhere. */
+export async function clearProfile() {
+  const uid = state.userId;
+  if (!uid) return;
+  const { error } = await supabase.from('user_profiles').delete().eq('user_id', uid);
+  if (error) throw new Error(`Couldn't delete your profile: ${error.message}`);
+  writeCache(uid, null);
+  setState({ profile: null });
+}
 
-        // Fallback: try legacy user_metadata
-        if (user.user_metadata?.finshala_profile) {
-          const sbProfile = user.user_metadata.finshala_profile as UserProfile;
-          if (sbProfile.profile_completed_at) {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(sbProfile));
-            setProfileState(sbProfile);
-          }
-        }
-      } catch {
-        // Supabase unavailable, localStorage is fine
-      }
-    };
-
-    if (!profile?.profile_completed_at) {
-      loadFromSupabase();
-    }
-  }, []);
-
-  const hasProfile = profile !== null && !!profile.profile_completed_at;
-
-  const saveProfile = useCallback(async (data: Omit<UserProfile, 'profile_completed_at'>) => {
-    const full: UserProfile = { ...data, profile_completed_at: new Date().toISOString() };
-
-    // 1. Always save to localStorage (instant)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(full));
-    setProfileState(full);
-
-    // 2. Sync to Supabase user_profiles table (background)
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase
-          .from('user_profiles')
-          .upsert({
-            user_id: user.id,
-            profile: full,
-            updated_at: new Date().toISOString(),
-          }, { onConflict: 'user_id' });
-      }
-    } catch {
-      // Supabase sync failed silently — localStorage has the data
-    }
-
-    // 3. Also keep legacy user_metadata sync for backward compat
-    try {
-      await supabase.auth.updateUser({
-        data: { finshala_profile: full },
-      });
-    } catch {
-      // Silent fallback
-    }
-  }, []);
-
-  const clearProfile = useCallback(async () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setProfileState(null);
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase
-          .from('user_profiles')
-          .delete()
-          .eq('user_id', user.id);
-      }
-    } catch {}
-    try {
-      await supabase.auth.updateUser({
-        data: { finshala_profile: null },
-      });
-    } catch {}
-  }, []);
-
-  return { profile, hasProfile, saveProfile, clearProfile };
+export function useUserProfile() {
+  const { profile, checking } = useSyncExternalStore(subscribe, getSnapshot);
+  const hasProfile = !!profile?.profile_completed_at;
+  return { profile, hasProfile, checking, saveProfile, clearProfile };
 }
 
 // ── Helpers to convert UserProfile → Engine Profiles ──

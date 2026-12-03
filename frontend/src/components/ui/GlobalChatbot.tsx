@@ -6,7 +6,7 @@ import {
   User, Loader2, RotateCcw, Sparkles
 } from "lucide-react";
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { SiriOrb } from "./siri-orb";
+import { LogoMark } from "@/components/brand/Brand";
 
 // =========================================
 // 1. TYPES & CONFIG
@@ -16,6 +16,8 @@ interface Message {
   role: "bot" | "user";
   content: string;
   timestamp?: number;
+  /** A failed request, shown as an error, never as an answer */
+  error?: boolean;
 }
 
 const SUGGESTED_QUESTIONS = [
@@ -29,17 +31,28 @@ const SUGGESTED_QUESTIONS = [
   "How to calculate my HRA exemption?",
 ];
 
-const API_BASE = "http://localhost:5000";
+import { apiJson } from "@/lib/api";
 
 // =========================================
 // 2. MARKDOWN-LIKE RENDERER
 // =========================================
 
+function escapeHtml(text: string) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Escape first so user input or model output can never inject markup,
+// then apply the small markdown subset we support.
 function renderContent(text: string) {
-  let html = text
-    .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-white/95">$1</strong>')
-    .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-white/10 text-[13px] font-mono text-white/80">$1</code>')
-    .replace(/^[-•]\s+(.+)$/gm, '<div class="flex gap-2 items-start ml-1"><span class="text-white/30 mt-0.5">•</span><span>$1</span></div>')
+  let html = escapeHtml(text)
+    .replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-foreground/95">$1</strong>')
+    .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-foreground/10 text-[13px] font-mono text-foreground/80">$1</code>')
+    .replace(/^[-•]\s+(.+)$/gm, '<div class="flex gap-2 items-start ml-1"><span class="text-foreground/30 mt-0.5">•</span><span>$1</span></div>')
     .replace(/\n/g, "<br/>");
   return html;
 }
@@ -82,27 +95,17 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
     }
 
     try {
-      const res = await fetch(`${API_BASE}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          message: query,
-          history: newMessages.slice(-10),
-        }),
+      const data = await apiJson<{ reply: string }>("/api/chat", {
+        message: query,
+        history: newMessages.filter((m) => !m.error).slice(-10),
       });
-
-      const data = await res.json();
-      const reply = data.reply || data.error || "Sorry, I couldn't process that. Please try again.";
-
-      setMessages(prev => [...prev, {
-        role: "bot",
-        content: reply,
-        timestamp: Date.now(),
-      }]);
+      setMessages(prev => [...prev, { role: "bot", content: data.reply, timestamp: Date.now() }]);
     } catch (err) {
+      // Show the real failure, clearly marked as an error rather than an answer
       setMessages(prev => [...prev, {
         role: "bot",
-        content: "Connection error. Please make sure the backend server is running on port 5000 and Ollama is active with `llama3.1:8b`.",
+        error: true,
+        content: err instanceof Error ? err.message : "The AI service didn't respond. Please try again.",
         timestamp: Date.now(),
       }]);
     } finally {
@@ -154,62 +157,29 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.92, opacity: 0, y: 30 }}
             transition={{ type: "spring", stiffness: 200, damping: 25 }}
-            className="relative w-full max-w-[780px] h-[88vh] md:h-[700px] flex flex-col overflow-hidden"
-            style={{
-              background: "linear-gradient(180deg, rgba(15,15,15,0.92) 0%, rgba(8,8,8,0.96) 100%)",
-              borderRadius: "24px",
-              border: "1px solid rgba(255,255,255,0.08)",
-              boxShadow: `
-                0 0 0 1px rgba(255,255,255,0.03),
-                0 25px 60px -12px rgba(0,0,0,0.8),
-                0 0 120px -30px rgba(255,255,255,0.04),
-                inset 0 1px 0 rgba(255,255,255,0.06),
-                inset 0 -1px 0 rgba(255,255,255,0.02)
-              `,
-              backdropFilter: "blur(40px)",
-            }}
+            className="relative w-full max-w-[780px] h-[88vh] md:h-[700px] flex flex-col overflow-hidden border border-border bg-card"
           >
-            {/* Glass Highlight */}
-            <div
-              className="absolute inset-0 pointer-events-none rounded-[24px]"
-              style={{
-                background: "linear-gradient(135deg, rgba(255,255,255,0.04) 0%, transparent 40%, transparent 60%, rgba(255,255,255,0.02) 100%)",
-              }}
-            />
-
-            {/* Subtle Warm Accent Line */}
-            <div
-              className="absolute top-0 left-1/2 -translate-x-1/2 w-[300px] h-[1px] pointer-events-none"
-              style={{
-                background: "linear-gradient(90deg, transparent, rgba(212,175,55,0.3), rgba(185,130,60,0.2), transparent)",
-              }}
-            />
 
             {/* ─── Header ─── */}
-            <div className="relative z-10 flex items-center justify-between px-6 py-4 border-b border-white/[0.06]">
+            <div className="relative z-10 flex items-center justify-between px-6 py-4 border-b border-foreground/[0.06]">
               <div className="flex items-center gap-3">
-                {/* SiriOrb as header icon */}
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden"
-                >
-                  <SiriOrb size="36px" animationDuration={12} />
-                </div>
-                <h3 className="text-[15px] font-semibold text-white/90 tracking-tight" style={{ fontFamily: "'Inter', 'SF Pro Display', system-ui, sans-serif" }}>
-                  Finshala AI
+                <LogoMark className="h-8 w-8" />
+                <h3 className="font-display text-xl font-extrabold uppercase tracking-tight">
+                  Ask Finshala
                 </h3>
               </div>
 
               <div className="flex items-center gap-2">
                 <button
                   onClick={handleNewChat}
-                  className="p-2 rounded-xl text-white/30 hover:text-white/70 hover:bg-white/[0.06] transition-all duration-200"
+                  className="p-2  text-foreground/30 hover:text-foreground/70 hover:bg-foreground/[0.06] transition-all duration-200"
                   title="New Chat"
                 >
                   <RotateCcw size={16} />
                 </button>
                 <button
                   onClick={onClose}
-                  className="p-2 rounded-xl text-white/30 hover:text-white/70 hover:bg-white/[0.06] transition-all duration-200"
+                  className="p-2  text-foreground/30 hover:text-foreground/70 hover:bg-foreground/[0.06] transition-all duration-200"
                 >
                   <X size={18} />
                 </button>
@@ -227,12 +197,12 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
                 >
                   {/* Heading */}
                   <h2
-                    className="text-2xl md:text-3xl font-semibold text-white/90 mb-2 text-center"
-                    style={{ fontFamily: "'Inter', 'SF Pro Display', system-ui, sans-serif" }}
+                    className="text-2xl md:text-3xl font-semibold text-foreground/90 mb-2 text-center"
+                    
                   >
                     How can I help you today?
                   </h2>
-                  <p className="text-sm text-white/35 mb-10 text-center max-w-md">
+                  <p className="text-sm text-foreground/35 mb-10 text-center max-w-md">
                     Your personal AI financial advisor — ask about taxes, investments, FIRE planning, insurance, and more.
                   </p>
 
@@ -245,22 +215,10 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.2 + i * 0.05 }}
                         onClick={() => handleSend(q)}
-                        className="group relative text-left px-4 py-3.5 rounded-2xl text-[13px] text-white/50 hover:text-white/80 transition-all duration-300 overflow-hidden"
-                        style={{
-                          background: "rgba(255,255,255,0.03)",
-                          border: "1px solid rgba(255,255,255,0.06)",
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.06)";
-                          (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.1)";
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLElement).style.background = "rgba(255,255,255,0.03)";
-                          (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.06)";
-                        }}
+                        className="group relative text-left px-4 py-3.5 text-[13px] text-muted-foreground border border-border bg-background hover:text-foreground hover:border-foreground transition-colors"
                       >
                         <span className="relative z-10 leading-snug">{q}</span>
-                        <MessageSquare size={14} className="absolute top-3 right-3 text-white/15 group-hover:text-white/30 transition-all" />
+                        <MessageSquare size={14} className="absolute top-3 right-3 text-foreground/15 group-hover:text-foreground/30 transition-all" />
                       </motion.button>
                     ))}
                   </div>
@@ -273,41 +231,23 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.3 }}
-                      className={`py-5 px-4 md:px-16 ${m.role === "bot" ? "bg-white/[0.02]" : ""}`}
+                      className={`py-5 px-4 md:px-16 ${m.role === "bot" ? "bg-foreground/[0.02]" : ""}`}
                     >
                       <div className="flex gap-4 max-w-[680px] mx-auto">
                         <div className="flex-shrink-0 mt-0.5">
                           {m.role === "bot" ? (
-                            /* SiriOrb for bot avatar */
-                            <div
-                              className="w-7 h-7 rounded-lg overflow-hidden"
-                            >
-                              <SiriOrb size="28px" animationDuration={10} />
-                            </div>
+                            <LogoMark className="h-7 w-7" />
                           ) : (
-                            <div
-                              className="w-7 h-7 rounded-lg overflow-hidden"
-                            >
-                              <SiriOrb 
-                                size="28px" 
-                                animationDuration={10} 
-                                colors={{
-                                  bg: "transparent",
-                                  c1: "oklch(65% 0.15 250)",
-                                  c2: "oklch(55% 0.12 280)",
-                                  c3: "oklch(75% 0.10 220)",
-                                }} 
-                              />
-                            </div>
+                            <span className="flex h-7 w-7 items-center justify-center border border-border"><User size={14} aria-hidden="true" /></span>
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[11px] font-semibold text-white/40 mb-1.5 uppercase tracking-wider">
+                          <p className="text-[11px] font-semibold text-foreground/40 mb-1.5 uppercase tracking-wider">
                             {m.role === "bot" ? "Finshala AI" : "You"}
                           </p>
                           <div
-                            className="text-[14px] leading-[1.7] text-white/75 break-words"
-                            style={{ fontFamily: "'Inter', system-ui, sans-serif" }}
+                            className={`text-[14px] leading-[1.7] break-words ${m.error ? "text-destructive" : "text-foreground/75"}`}
+                            
                             dangerouslySetInnerHTML={{ __html: renderContent(m.content) }}
                           />
                         </div>
@@ -319,19 +259,15 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
                     <motion.div
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
-                      className="py-5 px-4 md:px-16 bg-white/[0.02]"
+                      className="py-5 px-4 md:px-16 bg-foreground/[0.02]"
                     >
                       <div className="flex gap-4 max-w-[680px] mx-auto">
                         <div className="flex-shrink-0 mt-0.5">
-                          <div
-                            className="w-7 h-7 rounded-lg overflow-hidden"
-                          >
-                            <SiriOrb size="28px" animationDuration={8} />
-                          </div>
+                          <LogoMark className="h-7 w-7" />
                         </div>
                         <div className="flex-1">
-                          <p className="text-[11px] font-semibold text-white/40 mb-1.5 uppercase tracking-wider">Finshala AI</p>
-                          <div className="flex items-center gap-2 text-white/40 text-sm">
+                          <p className="text-[11px] font-semibold text-foreground/40 mb-1.5 uppercase tracking-wider">Finshala AI</p>
+                          <div className="flex items-center gap-2 text-foreground/40 text-sm">
                             <motion.div
                               animate={{ rotate: 360 }}
                               transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
@@ -352,20 +288,7 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
             <div className="relative z-10 px-4 md:px-6 pb-5 pt-3">
               <div className="relative max-w-[680px] mx-auto">
                 <div
-                  className="relative flex items-end rounded-2xl overflow-hidden transition-all duration-300"
-                  style={{
-                    background: "rgba(255,255,255,0.05)",
-                    border: "1px solid rgba(255,255,255,0.08)",
-                    boxShadow: "0 2px 12px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04)",
-                  }}
-                  onFocus={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.15)";
-                    (e.currentTarget as HTMLElement).style.boxShadow = "0 2px 20px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.06), 0 0 0 1px rgba(255,255,255,0.05)";
-                  }}
-                  onBlur={(e) => {
-                    (e.currentTarget as HTMLElement).style.borderColor = "rgba(255,255,255,0.08)";
-                    (e.currentTarget as HTMLElement).style.boxShadow = "0 2px 12px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04)";
-                  }}
+                  className="relative flex items-end overflow-hidden border border-border bg-background transition-colors focus-within:border-foreground"
                 >
                   <textarea
                     ref={inputRef}
@@ -374,9 +297,8 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
                     onKeyDown={handleKeyDown}
                     placeholder="Ask anything about finance..."
                     rows={1}
-                    className="w-full bg-transparent pl-5 pr-14 py-4 text-[14px] focus:outline-none placeholder:text-white/20 text-white/85 resize-none"
+                    className="w-full bg-transparent pl-5 pr-14 py-4 text-[14px] focus:outline-none placeholder:text-foreground/20 text-foreground/85 resize-none"
                     style={{
-                      fontFamily: "'Inter', system-ui, sans-serif",
                       maxHeight: "120px",
                       scrollbarWidth: "none",
                     }}
@@ -384,17 +306,15 @@ export const GlobalChatbot: React.FC<{ isOpen: boolean; onClose: () => void }> =
                   <button
                     onClick={() => handleSend()}
                     disabled={!input.trim() || isLoading}
-                    className="absolute right-2 bottom-2 p-2.5 rounded-xl transition-all duration-200 disabled:opacity-20"
-                    style={{
-                      background: input.trim() ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.08)",
-                    }}
+                    aria-label="Send message"
+                    className="absolute right-2 bottom-2 p-2.5 bg-primary text-primary-foreground transition-colors disabled:opacity-30"
                   >
-                    <ArrowUp size={16} className={input.trim() ? "text-black" : "text-white/40"} />
+                    <ArrowUp size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>
 
-              <p className="text-center text-[10px] text-white/20 mt-3 tracking-wide">
+              <p className="text-center text-[10px] text-foreground/20 mt-3 tracking-wide">
                 Finshala AI may make mistakes. Verify important financial decisions with a certified advisor.
               </p>
             </div>

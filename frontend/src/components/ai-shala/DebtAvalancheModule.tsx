@@ -29,23 +29,23 @@ const formatINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 const URGENCY_STYLES = {
   moderate: {
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/30",
-    text: "text-amber-500",
+    bg: "bg-primary/10",
+    border: "border-primary/30",
+    text: "text-accent-text",
     icon: TrendingDown,
     label: "Moderate Debt Load",
   },
   high: {
-    bg: "bg-orange-500/10",
-    border: "border-orange-500/30",
-    text: "text-orange-500",
+    bg: "bg-primary/10",
+    border: "border-primary/30",
+    text: "text-accent-text",
     icon: AlertOctagon,
     label: "High Debt Warning",
   },
   critical: {
-    bg: "bg-red-500/10",
-    border: "border-red-500/30",
-    text: "text-red-500",
+    bg: "bg-destructive/10",
+    border: "border-destructive/30",
+    text: "text-destructive",
     icon: AlertOctagon,
     label: "Critical Debt Emergency",
   },
@@ -87,7 +87,7 @@ const DebtAvalancheModule = (props: Props) => {
           <div className="p-4 rounded border bg-background flex flex-col gap-2">
             <div className="flex justify-between items-center text-sm font-body border-b border-border/50 pb-2">
               <span className="text-muted-foreground">Monthly Income</span>
-              <span className="font-medium text-emerald-500">{formatINR(monthly_income)}</span>
+              <span className="font-medium text-success">{formatINR(monthly_income)}</span>
             </div>
             <div className="flex justify-between items-center text-sm font-body pt-1">
               <span className="text-muted-foreground">Total EMIs</span>
@@ -107,15 +107,15 @@ const DebtAvalancheModule = (props: Props) => {
                    animate={{ width: `${Math.min(emi_to_income_ratio, 100)}%` }}
                    transition={{ duration: 1.5, ease: "easeOut" }}
                 >
-                   <span className="text-[10px] text-white font-bold ml-auto pr-1">Debt {emi_to_income_ratio}%</span>
+                   <span className="text-[10px] text-[#171914] font-bold ml-auto pr-1">Debt {emi_to_income_ratio}%</span>
                 </motion.div>
                 <motion.div 
-                   className="h-full bg-emerald-500/80 flex items-center px-2"
+                   className="h-full bg-success/80 flex items-center px-2"
                    initial={{ width: 0 }}
                    animate={{ width: `${Math.max(100 - emi_to_income_ratio, 0)}%` }}
                    transition={{ duration: 1.5, ease: "easeOut" }}
                 >
-                  <span className="text-[10px] text-white font-bold pl-1">Remaining</span>
+                  <span className="text-[10px] text-[#171914] font-bold pl-1">Remaining</span>
                 </motion.div>
              </div>
              {emi_to_income_ratio > 30 && (

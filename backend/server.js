@@ -22,38 +22,6 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', message: 'Finshala API is running' });
 });
 
-app.post('/api/llm/proxy', async (req, res) => {
-  // Hackathon Proxy: Secure way to call HuggingFace without exposing key
-  try {
-    const { model, messages, prompt } = req.body;
-    
-    if (!process.env.HF_API_KEY) {
-      return res.status(500).json({ error: 'Missing HuggingFace API Key' });
-    }
-
-    const payload = messages ? { messages } : { inputs: prompt };
-    
-    const response = await fetch(`https://api-inference.huggingface.co/models/${model}`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${process.env.HF_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload)
-    });
-
-    if (!response.ok) {
-      throw new Error(`HF API Error: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    res.json(data);
-  } catch (err) {
-    console.error("Backend LLM Error:", err);
-    res.status(500).json({ error: err.message });
-  }
-});
-
 // Serve frontend build in production
 if (process.env.NODE_ENV === 'production') {
   const buildPath = path.join(__dirname, '../frontend/dist');

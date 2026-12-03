@@ -70,7 +70,7 @@ def run_stress_agent(state: dict) -> dict:
     years_to_retire = max(60 - current_age, 1)
 
     # ── Get scenarios from LLM ──
-    scenarios = _generate_scenarios_llm()
+    scenarios, scenario_source = _generate_scenarios_llm()
 
     # ── Run Monte Carlo for each scenario ──
     results = []
@@ -117,11 +117,12 @@ def run_stress_agent(state: dict) -> dict:
             "years_simulated": years_to_retire,
         },
         "simulations_per_scenario": 5000,
+        "scenario_source": scenario_source,
     }
 
 
-def _generate_scenarios_llm() -> list:
-    """Use LLM to generate stress scenarios, fallback to defaults."""
+def _generate_scenarios_llm():
+    """AI-generated stress scenarios; if the model is unavailable, the standard scenario set (labelled as such)."""
     try:
         llm = get_llm_client()
         result = llm.chat_json(
@@ -156,13 +157,12 @@ Use realistic Indian market parameters."""
             temperature=0.4,
         )
 
-        parsed = result.get("parsed")
-        if parsed and "scenarios" in parsed and len(parsed["scenarios"]) >= 3:
-            return parsed["scenarios"][:3]
+        if result and "scenarios" in result and len(result["scenarios"]) >= 3:
+            return result["scenarios"][:3], "ai"
     except Exception as e:
-        print(f"[Stress Agent] LLM scenario generation failed: {e}")
+        print(f"[Stress Agent] AI scenario generation unavailable: {e}")
 
-    return DEFAULT_SCENARIOS
+    return DEFAULT_SCENARIOS, "standard"
 
 
 def _monte_carlo_simulation(

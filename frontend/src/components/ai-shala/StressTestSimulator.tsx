@@ -3,7 +3,7 @@ import { AlertTriangle, Shield, Zap } from "lucide-react";
 
 // ═══════════════════════════════════════════════
 // Stress Test Simulator — Monte Carlo Results
-// Shows portfolio survival under AI-generated crises
+// Shows portfolio survival under crisis scenarios (AI-generated when the model is available, otherwise the standard set)
 // ═══════════════════════════════════════════════
 
 interface Scenario {
@@ -26,6 +26,7 @@ interface Scenario {
 }
 
 interface Props {
+  scenario_source?: "ai" | "standard";
   scenarios: Scenario[];
   resilience_score: number;
   resilience_label: string;
@@ -53,13 +54,13 @@ const getScenarioIcon = (name: string) => {
 };
 
 const getSurvivalColor = (prob: number) => {
-  if (prob >= 0.9) return "#10b981";
-  if (prob >= 0.7) return "#f59e0b";
-  if (prob >= 0.5) return "#f97316";
-  return "#ef4444";
+  if (prob >= 0.9) return "var(--c-sage)";
+  if (prob >= 0.7) return "var(--c-accent)";
+  if (prob >= 0.5) return "var(--c-accent)";
+  return "var(--c-critical)";
 };
 
-const StressTestSimulator = ({ scenarios, resilience_score, resilience_label, portfolio_tested, simulations_per_scenario }: Props) => {
+const StressTestSimulator = ({ scenarios, resilience_score, resilience_label, portfolio_tested, simulations_per_scenario, scenario_source }: Props) => {
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
       className="account-card rounded-lg p-6 md:p-8">
@@ -68,7 +69,7 @@ const StressTestSimulator = ({ scenarios, resilience_score, resilience_label, po
           <span className="text-xs font-body tracking-[0.2em] uppercase text-muted-foreground">
             Synthetic Stress Testing
           </span>
-          <span className="text-xs px-2 py-0.5 rounded bg-red-100 text-red-700 font-body">Monte Carlo</span>
+          <span className="text-xs px-2 py-0.5 rounded bg-destructive/10 text-destructive font-body">Monte Carlo</span>
         </div>
         <span className="text-xs font-body text-muted-foreground">
           {simulations_per_scenario.toLocaleString()} simulations/scenario
@@ -95,7 +96,7 @@ const StressTestSimulator = ({ scenarios, resilience_score, resilience_label, po
         <div>
           <h3 className="font-display text-xl">Portfolio Resilience: {resilience_label}</h3>
           <p className="text-xs font-body text-muted-foreground mt-1">
-            Tested against {scenarios.length} AI-generated crisis scenarios with {formatINR(portfolio_tested.current_corpus)} corpus
+            Tested against {scenarios.length} {scenario_source === "ai" ? "AI-generated" : "standard"} crisis scenarios with {formatINR(portfolio_tested.current_corpus)} corpus
           </p>
         </div>
       </div>
@@ -144,17 +145,17 @@ const StressTestSimulator = ({ scenarios, resilience_score, resilience_label, po
             <div className="space-y-1.5 text-[11px] font-body mb-3">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Inflation</span>
-                <span className="text-red-500">{(scenario.parameters.inflation * 100).toFixed(1)}%</span>
+                <span className="text-destructive">{(scenario.parameters.inflation * 100).toFixed(1)}%</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Equity Return</span>
-                <span className={scenario.parameters.equity_return >= 0 ? "text-emerald-600" : "text-red-500"}>
+                <span className={scenario.parameters.equity_return >= 0 ? "text-success" : "text-destructive"}>
                   {(scenario.parameters.equity_return * 100).toFixed(1)}%
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Volatility</span>
-                <span className="text-amber-600">{(scenario.parameters.volatility * 100).toFixed(0)}%</span>
+                <span className="text-accent-text">{(scenario.parameters.volatility * 100).toFixed(0)}%</span>
               </div>
             </div>
 
@@ -166,11 +167,11 @@ const StressTestSimulator = ({ scenarios, resilience_score, resilience_label, po
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Worst Case (5th %ile)</span>
-                <span className="text-red-500">{formatINR(scenario.worst_case_corpus)}</span>
+                <span className="text-destructive">{formatINR(scenario.worst_case_corpus)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Best Case (95th %ile)</span>
-                <span className="text-emerald-600">{formatINR(scenario.best_case_corpus)}</span>
+                <span className="text-success">{formatINR(scenario.best_case_corpus)}</span>
               </div>
             </div>
 

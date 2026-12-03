@@ -28,30 +28,30 @@ const PRIORITY_CONFIG = {
   critical: {
     icon: AlertTriangle,
     color: "red",
-    bgClass: "bg-red-500/10",
-    borderClass: "border-red-500/30",
-    textClass: "text-red-500",
+    bgClass: "bg-destructive/10",
+    borderClass: "border-destructive/30",
+    textClass: "text-destructive",
   },
   high: {
     icon: ShieldAlert,
     color: "amber",
-    bgClass: "bg-amber-500/10",
-    borderClass: "border-amber-500/30",
-    textClass: "text-amber-500",
+    bgClass: "bg-primary/10",
+    borderClass: "border-primary/30",
+    textClass: "text-accent-text",
   },
   medium: {
     icon: TrendingUp,
     color: "emerald",
-    bgClass: "bg-emerald-500/10",
-    borderClass: "border-emerald-500/30",
-    textClass: "text-emerald-500",
+    bgClass: "bg-success/10",
+    borderClass: "border-success/30",
+    textClass: "text-success",
   },
   low: {
     icon: CheckCircle2,
     color: "blue",
-    bgClass: "bg-blue-500/10",
-    borderClass: "border-blue-500/30",
-    textClass: "text-blue-500",
+    bgClass: "bg-foreground/10",
+    borderClass: "border-foreground/30",
+    textClass: "text-foreground",
   },
 };
 
@@ -68,7 +68,7 @@ const ActionableCards = ({ actions }: Props) => {
         <span className="text-xs font-body tracking-[0.2em] uppercase text-muted-foreground">
           AI Prioritized Actions
         </span>
-        <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-700 font-body">
+        <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-accent-text font-body">
           Cross-Pipeline Recommendations
         </span>
       </div>
@@ -108,7 +108,7 @@ const ActionableCards = ({ actions }: Props) => {
                     </div>
                   )}
                   {item.estimated_benefit && (
-                    <div className="text-xs font-semibold font-body text-emerald-600 truncate mt-1">
+                    <div className="text-xs font-semibold font-body text-success truncate mt-1">
                       {item.estimated_benefit}
                     </div>
                   )}

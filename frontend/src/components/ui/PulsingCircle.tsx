@@ -1,95 +1,51 @@
-import { motion, AnimatePresence } from "framer-motion";
-import { MeshGradient } from "@paper-design/shaders-react";
-import React, { useState } from "react";
-import { GlobalChatbot } from "./GlobalChatbot";
-
-// Forcing any type for the shader component to avoid TS issues with unknown library exports
-const MeshGradientAny = MeshGradient as any;
+import { lazy, Suspense, useEffect, useState } from "react";
+import { MessageCircle, X } from "lucide-react";
+// Loaded on first open: most visits never use the chat
+const GlobalChatbot = lazy(() => import("./GlobalChatbot").then((m) => ({ default: m.GlobalChatbot })));
+import { OPEN_CHAT_EVENT } from "@/lib/chat-events";
 
 /**
- * PulsingCircle Component
- * Adds a theme-matching pulsing shader circle with rotating branding text.
+ * Launcher for the global "Ask Finshala" assistant.
+ * A plain brand button: readable label, 48px target, no decorative shader.
  */
 export function PulsingCircle() {
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [everOpened, setEverOpened] = useState(false);
+  useEffect(() => { if (isChatOpen) setEverOpened(true); }, [isChatOpen]);
 
-  // Theme-matching colors: Emeralds, Parchment, Ink, and Gold highlights
-  const themeColors = [
-    "#10B981", // Emerald Primary
-    "#059669", // Mid Green
-    "#064E3B", // Deep Ink Green
-    "#F5E6D3", // Parchment
-    "#B91C1C", // Warm Accent Red
-    "#D4AF37", // Premium Gold
-    "#1A1A1A"  // Ink Black
-  ];
+  // Escape closes the chat; handled here so it works before the chat chunk has loaded
+  useEffect(() => {
+    if (!isChatOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setIsChatOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isChatOpen]);
+
+  // Allow other parts of the app (e.g. landing page CTA) to open the chat
+  useEffect(() => {
+    const open = () => setIsChatOpen(true);
+    window.addEventListener(OPEN_CHAT_EVENT, open);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, open);
+  }, []);
 
   return (
     <>
-      <div
-        className="fixed bottom-10 right-10 z-[2000] cursor-pointer"
+      <button
+        type="button"
+        aria-label={isChatOpen ? "Close Ask Finshala chat" : "Open Ask Finshala chat"}
+        aria-expanded={isChatOpen}
         onClick={() => setIsChatOpen(!isChatOpen)}
+        className="btn-secondary btn-sm fixed bottom-5 right-5 z-[2000] bg-background md:bottom-8 md:right-8"
       >
-        <div className="relative w-20 h-20 flex items-center justify-center">
-          {/* Pulsing Border Circle (Shader-based) */}
-          <div className="relative w-14 h-14 rounded-full overflow-hidden border border-white/10 shadow-2xl">
-            <MeshGradientAny
-              colors={themeColors}
-              speed={1.0}
-              distortion={0.5}
-              pixelate={0}
-              className="w-full h-full"
-              style={{
-                width: "100%",
-                height: "100%",
-                borderRadius: "50%",
-              }}
-            />
-            {/* Subtle overlay to soften the shader */}
-            <div className="absolute inset-0 bg-gradient-to-tr from-black/20 to-transparent pointer-events-none" />
-          </div>
+        {isChatOpen ? <X className="h-5 w-5" aria-hidden="true" /> : <MessageCircle className="h-5 w-5" aria-hidden="true" />}
+        <span className="hidden sm:inline">{isChatOpen ? "Close" : "Ask Finshala"}</span>
+      </button>
 
-          {/* Rotating Text Around the Circle Logo */}
-          <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <motion.span
-              className="absolute -top-[0.14em] flex items-center justify-center border border-foreground/40 rounded-full w-[0.34em] h-[0.34em] bg-background/20 backdrop-blur-sm shadow-sm"
-              animate={{ borderColor: ["rgba(0,0,0,0.1)", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.1)"] }}
-              transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <svg width="0.16em" height="0.16em" viewBox="0 0 24 24" fill="currentColor" className="ml-[0.02em] text-foreground">
-                <polygon points="7 5 19 12 7 19 7 5" />
-              </svg>
-            </motion.span>
-          </span>
-
-          {/* Rotating Text Around the Circle */}
-          <motion.svg
-            className="absolute inset-0 w-full h-full overflow-visible"
-            viewBox="0 0 100 100"
-            animate={{ rotate: 360 }}
-            transition={{
-              duration: 12,
-              repeat: Infinity,
-              ease: "linear",
-            }}
-            style={{ transform: "scale(1.6)" }}
-          >
-            <defs>
-              <path id="text-ring-path" d="M 50, 50 m -35, 0 a 35,35 0 1,1 70,0 a 35,35 0 1,1 -70,0" />
-            </defs>
-            <text className="text-[11.5px] font-bold tracking-widest" style={{ fill: "rgba(0, 0, 0, 0.85)" }}>
-              <textPath href="#text-ring-path" startOffset="0%">
-                Finshala AI
-              </textPath>
-            </text>
-          </motion.svg>
-
-          {/* Center Accent Dot */}
-          <div className="absolute w-1 h-1 bg-white rounded-full opacity-50 shadow-[0_0_8px_white]" />
-        </div>
-      </div>
-
-      <GlobalChatbot isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+      {everOpened && (
+        <Suspense fallback={null}>
+          <GlobalChatbot isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
