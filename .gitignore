@@ -44,3 +44,6 @@ pnpm-lock.yaml
 # Temp files
 push_error.txt
 git-log.txt
+
+# Local Supabase credentials (never commit)
+.supabase-local/
